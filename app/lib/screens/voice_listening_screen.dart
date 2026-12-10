@@ -1,0 +1,331 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:google_fonts/google_fonts.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../theme/app_text.dart';
+import '../widgets/widgets.dart';
+
+// layar 04 Mendengarkan
+// sementara teksnya masih simulasi, nanti diganti hasil ASR dari server (partial transcript)
+class VoiceListeningScreen extends StatefulWidget {
+  const VoiceListeningScreen
+  ({super.key});
+
+  @override
+  State<VoiceListeningScreen> createState() => _VoiceListeningScreenState();
+}
+
+class _VoiceListeningScreenState extends State<VoiceListeningScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _anim;
+  final _ketikController = TextEditingController();
+  Timer? _timerSimulasi;
+
+  String _teks = '';
+  bool _modeKetik = false;
+
+  static const _saran = ['Cari resep nasi goreng', 'Menu cepat dari telur'];
+
+  @override
+  void initState() {
+    super.initState();
+    _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))
+      ..repeat();
+    _mulaiSimulasi('Cari resep nasi goreng...');
+  }
+
+  @override
+  void dispose() {
+    _timerSimulasi?.cancel();
+    _anim.dispose();
+    _ketikController.dispose();
+    super.dispose();
+  }
+
+  // pura-pura teksnya muncul satu-satu kayak lagi didengar
+  void _mulaiSimulasi(String kalimat) {
+    _timerSimulasi?.cancel();
+    var i = 0;
+    _timerSimulasi = Timer.periodic(const Duration(milliseconds: 70), (t) {
+      if (i >= kalimat.length) {
+        t.cancel();
+        return;
+      }
+      i++;
+      setState(() => _teks = kalimat.substring(0, i));
+    });
+  }
+
+  void _pilihSaran(String s) {
+    setState(() => _modeKetik = false);
+    _mulaiSimulasi(s);
+  }
+
+  void _berhenti() {
+    _timerSimulasi?.cancel();
+    final hasil = _modeKetik ? _ketikController.text.trim() : _teks;
+    // TODO: kirim hasil ke server terus pindah ke layar 05 Respons
+    debugPrint('perintah: $hasil');
+    Navigator.of(context).maybePop();
+  }
+
+  void _gantiKeKetik() {
+    _timerSimulasi?.cancel();
+    setState(() {
+      _modeKetik = true;
+      _ketikController.text = _teks.replaceAll('...', '');
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.pagePadding, AppSpacing.sm, AppSpacing.pagePadding, 0),
+              child: _topBar(),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.pagePadding, vertical: AppSpacing.lg),
+                children: [
+                  Center(child: _chipStatus()),
+                  const SizedBox(height: AppSpacing.lg),
+                  _maskotDanGelombang(),
+                  const SizedBox(height: AppSpacing.lg),
+                  Text(
+                    _modeKetik ? 'Ketik perintahmu' : 'HiCook mendengarkan...',
+                    textAlign: TextAlign.center,
+                    style: AppText.h1,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  _kotakTeks(),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    'Teks muncul saat kamu bicara. Aku masih menyimak.',
+                    textAlign: TextAlign.center,
+                    style: AppText.tiny,
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  Text(
+                    'COBA BILANG ATAU KETUK',
+                    style: AppText.caption
+                        .copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.3),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  for (final s in _saran) ...[
+                    _ItemSaran(teks: s, onTap: () => _pilihSaran(s)),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    'Mikrofon hanya aktif selama sesi ini.',
+                    textAlign: TextAlign.center,
+                    style: AppText.tiny,
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.pagePadding, 0, AppSpacing.pagePadding, AppSpacing.lg),
+              child: Column(
+                spacing: AppSpacing.sm,
+                children: [
+                  AppButton(
+                    label: _modeKetik ? 'Kirim' : 'Berhenti mendengarkan',
+                    icon: _modeKetik ? LucideIcons.send : LucideIcons.square,
+                    large: true,
+                    expand: true,
+                    onPressed: _berhenti,
+                  ),
+                  AppButton(
+                    label: _modeKetik ? 'Bicara lagi' : 'Ketik saja',
+                    icon: _modeKetik ? LucideIcons.mic : LucideIcons.keyboard,
+                    variant: AppButtonVariant.outline,
+                    large: true,
+                    expand: true,
+                    onPressed: _modeKetik
+                        ? () {
+                            setState(() => _modeKetik = false);
+                            _mulaiSimulasi('Cari resep nasi goreng...');
+                          }
+                        : _gantiKeKetik,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _topBar() {
+    return Row(
+      children: [
+        AppIconButton(
+          icon: LucideIcons.arrowLeft,
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(child: Text('Asisten HiCook', style: AppText.h2)),
+        AppIconButton(
+          icon: LucideIcons.x,
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+      ],
+    );
+  }
+
+  Widget _chipStatus() {
+    final teks = _modeKetik ? 'Mode ketik · mikrofon mati' : 'Mendengarkan · mikrofon aktif';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.primarySoft,
+        borderRadius: BorderRadius.circular(100),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          Icon(_modeKetik ? LucideIcons.micOff : LucideIcons.mic,
+              size: 16, color: AppColors.primary),
+          Text(teks, style: AppText.label),
+        ],
+      ),
+    );
+  }
+
+  Widget _maskotDanGelombang() {
+    return SizedBox(
+      height: 150,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _gelombang(kiri: true),
+          const SizedBox(width: AppSpacing.md),
+          Image.asset('assets/images/chef.png', height: 150, fit: BoxFit.contain),
+          const SizedBox(width: AppSpacing.md),
+          _gelombang(kiri: false),
+        ],
+      ),
+    );
+  }
+
+  // 4 garis yang naik turun, berhenti kalau lagi mode ketik
+  Widget _gelombang({required bool kiri}) {
+    const tinggiDasar = [22.0, 44.0, 62.0, 36.0];
+    final urutan = kiri ? tinggiDasar : tinggiDasar.reversed.toList();
+    return AnimatedBuilder(
+      animation: _anim,
+      builder: (context, _) {
+        return Row(
+          spacing: 7,
+          children: [
+            for (var i = 0; i < urutan.length; i++)
+              Container(
+                width: 3,
+                height: _modeKetik
+                    ? 8
+                    : urutan[i] *
+                        (0.55 + 0.45 * math.sin((_anim.value + i * 0.2) * 2 * math.pi).abs()),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _kotakTeks() {
+    final gayaTeks = GoogleFonts.poppins(fontSize: 17, color: AppColors.text);
+    return Container(
+      constraints: const BoxConstraints(minHeight: 72),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      alignment: Alignment.centerLeft,
+      child: _modeKetik
+          ? TextField(
+              controller: _ketikController,
+              autofocus: true,
+              style: gayaTeks,
+              cursorColor: AppColors.primary,
+              onSubmitted: (_) => _berhenti(),
+              decoration: InputDecoration(
+                hintText: 'Contoh: resep ayam kecap',
+                hintStyle: gayaTeks.copyWith(color: AppColors.muted),
+                border: InputBorder.none,
+                isDense: true,
+              ),
+            )
+          : Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _teks.isEmpty ? '' : '“$_teks”',
+                    style: gayaTeks,
+                  ),
+                ),
+                // kursor merah kedip-kedip
+                AnimatedBuilder(
+                  animation: _anim,
+                  builder: (context, _) => Opacity(
+                    opacity: (_anim.value * 2) % 1 < 0.5 ? 1 : 0,
+                    child: Container(width: 2, height: 24, color: AppColors.primary),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+class _ItemSaran extends StatelessWidget {
+  const _ItemSaran({required this.teks, required this.onTap});
+
+  final String teks;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        onTap: onTap,
+        child: SizedBox(
+          height: 48,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: Row(
+              spacing: AppSpacing.md,
+              children: [
+                const Icon(LucideIcons.sparkles, size: 18, color: AppColors.primary),
+                Expanded(child: Text(teks, style: AppText.body)),
+                const Icon(LucideIcons.arrowUpRight, size: 16, color: AppColors.muted),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

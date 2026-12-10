@@ -7,14 +7,14 @@ import '../theme/app_text.dart';
 import '../widgets/widgets.dart';
 
 // halaman buat ngecek semua komponen bareng, bukan layar beneran di app
-class KomponenPreview extends StatefulWidget {
-  const KomponenPreview({super.key});
+class ComponentsPreview extends StatefulWidget {
+  const ComponentsPreview({super.key});
 
   @override
-  State<KomponenPreview> createState() => _KomponenPreviewState();
+  State<ComponentsPreview> createState() => _ComponentsPreviewState();
 }
 
-class _KomponenPreviewState extends State<KomponenPreview> {
+class _ComponentsPreviewState extends State<ComponentsPreview> {
   int _tab = 0;
 
   @override

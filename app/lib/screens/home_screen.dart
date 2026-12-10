@@ -2,23 +2,24 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../data/dummy/resep_contoh.dart';
+import '../data/dummy/sample_recipes.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
 import '../widgets/widgets.dart';
+import 'voice_listening_screen.dart';
 
 // layar 03 Beranda
-class BerandaScreen extends StatefulWidget {
-  const BerandaScreen({super.key, this.nama = 'Ayu'});
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key, this.nama = 'Ayu'});
 
   final String nama;
 
   @override
-  State<BerandaScreen> createState() => _BerandaScreenState();
+  State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _BerandaScreenState extends State<BerandaScreen> {
+class _HomeScreenState extends State<HomeScreen> {
   final _scroll = ScrollController();
   int _tab = 0;
   int _halaman = 0; // buat titik-titik di bawah carousel
@@ -56,7 +57,9 @@ class _BerandaScreenState extends State<BerandaScreen> {
   }
 
   void _bukaMendengarkan() {
-    // TODO: pindah ke layar 04 Mendengarkan kalau sudah jadi
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const VoiceListeningScreen()),
+    );
   }
 
   @override
