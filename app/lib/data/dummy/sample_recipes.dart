@@ -46,4 +46,31 @@ const resepContoh = [
     menit: 15,
     tingkat: 'Mudah',
   ),
+  Resep(
+    judul: 'Nasi Goreng Kampung',
+    foto: 'assets/images/nasi_goreng_2.jpg',
+    menit: 15,
+    tingkat: 'Mudah',
+  ),
+  Resep(
+    judul: 'Nasi Goreng Sayur',
+    foto: 'assets/images/nasi_goreng_3.jpg',
+    menit: 20,
+    tingkat: 'Mudah',
+  ),
 ];
+
+// pencarian bohongan: cocokin kata di perintah sama judul resep
+// nanti diganti hasil dari server (NLU + pencarian resep)
+List<Resep> cariResepContoh(String perintah) {
+  final kata = perintah
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z ]'), ' ')
+      .split(' ')
+      .where((k) => k.length >= 4 && k != 'cari' && k != 'resep')
+      .toList();
+  final hasil = resepContoh
+      .where((r) => kata.any((k) => r.judul.toLowerCase().contains(k)))
+      .toList();
+  return (hasil.isEmpty ? resepContoh : hasil).take(3).toList();
+}

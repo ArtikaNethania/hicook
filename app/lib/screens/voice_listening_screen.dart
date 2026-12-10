@@ -9,12 +9,14 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
 import '../widgets/widgets.dart';
+import 'voice_response_screen.dart';
 
 // layar 04 Mendengarkan
 // sementara teksnya masih simulasi, nanti diganti hasil ASR dari server (partial transcript)
 class VoiceListeningScreen extends StatefulWidget {
-  const VoiceListeningScreen
-  ({super.key});
+  const VoiceListeningScreen({super.key, this.mulaiKetik = false});
+
+  final bool mulaiKetik; // true kalau dibuka dari tombol "Ketik"
 
   @override
   State<VoiceListeningScreen> createState() => _VoiceListeningScreenState();
@@ -36,7 +38,11 @@ class _VoiceListeningScreenState extends State<VoiceListeningScreen>
     super.initState();
     _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))
       ..repeat();
-    _mulaiSimulasi('Cari resep nasi goreng...');
+    if (widget.mulaiKetik) {
+      _modeKetik = true;
+    } else {
+      _mulaiSimulasi('Cari resep nasi goreng...');
+    }
   }
 
   @override
@@ -68,10 +74,12 @@ class _VoiceListeningScreenState extends State<VoiceListeningScreen>
 
   void _berhenti() {
     _timerSimulasi?.cancel();
-    final hasil = _modeKetik ? _ketikController.text.trim() : _teks;
-    // TODO: kirim hasil ke server terus pindah ke layar 05 Respons
-    debugPrint('perintah: $hasil');
-    Navigator.of(context).maybePop();
+    final perintah = (_modeKetik ? _ketikController.text : _teks).replaceAll('...', '').trim();
+    if (perintah.isEmpty) return;
+    // TODO: nanti perintah dikirim ke server lewat WebSocket, hasilnya dibawa ke layar 05
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => VoiceResponseScreen(perintah: perintah)),
+    );
   }
 
   void _gantiKeKetik() {
