@@ -7,6 +7,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
 import '../widgets/widgets.dart';
+import 'cooking_mode_screen.dart';
 
 // layar 07 Recipe detail
 class RecipeDetailScreen extends StatefulWidget {
@@ -31,8 +32,9 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   }
 
   void _mulaiMasak() {
-    // TODO: buka layar 08 Hands-free cooking
-    _info('Mode memasak segera hadir.');
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => CookingModeScreen(resep: r)),
+    );
   }
 
   @override

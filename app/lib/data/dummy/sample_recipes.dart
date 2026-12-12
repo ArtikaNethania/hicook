@@ -12,6 +12,7 @@ class Resep {
     this.fotoBesar,
     this.bahan = const [],
     this.langkah = const [],
+    this.tips = const [],
   });
 
   final String judul;
@@ -25,6 +26,9 @@ class Resep {
   final String? fotoBesar; // foto lebar buat Detail resep, kalau ada
   final List<String> bahan;
   final List<String> langkah;
+  final List<String> tips; // keterangan kecil per langkah (boleh kosong)
+
+  String? tipLangkah(int i) => i < tips.length ? tips[i] : null;
 
   String get meta => '$menit menit · $tingkat';
   String get ratingText => '★ ${rating.toString().replaceAll('.', ',')}';
@@ -46,10 +50,17 @@ const resepContoh = [
     ],
     langkah: [
       'Cincang bawang dan siapkan bahan.',
-      'Tumis bawang sampai harum.',
-      'Masukkan ayam, masak sampai berubah warna.',
-      'Masukkan nasi dan kecap, aduk rata.',
+      'Tumis bawang sampai harum, kira-kira 1 menit.',
+      'Masukkan ayam, masak selama 3 menit.',
+      'Masukkan nasi dan kecap. Aduk selama 2 menit.',
       'Goreng telur mata sapi, sajikan di atas nasi.',
+    ],
+    tips: [
+      'Potong ayam kecil-kecil biar cepat matang.',
+      'Pakai api sedang biar bawang ga gosong.',
+      'Aduk sesekali sampai ayam berubah warna.',
+      'Gunakan api sedang. Aduk sampai bumbu merata dan nasi terasa panas.',
+      'Taburi bawang goreng kalau ada.',
     ],
   ),
   Resep(
@@ -71,7 +82,7 @@ const resepContoh = [
       'Goreng ayam setengah matang, tiriskan.',
       'Tumis bawang dan jahe sampai harum.',
       'Masukkan ayam, kecap, dan sedikit air.',
-      'Masak sampai kuah menyusut dan bumbu meresap.',
+      'Masak 10 menit sampai kuah menyusut dan bumbu meresap.',
     ],
   ),
   Resep(
@@ -88,7 +99,7 @@ const resepContoh = [
       'Tauge, kol, soun, jeruk nipis',
     ],
     langkah: [
-      'Rebus ayam dengan serai sampai matang.',
+      'Rebus ayam dengan serai selama 20 menit.',
       'Haluskan bawang dan kunyit, lalu tumis.',
       'Masukkan bumbu ke rebusan ayam.',
       'Angkat ayam, suwir-suwir.',
@@ -113,7 +124,7 @@ const resepContoh = [
       'Tumis bawang putih sampai harum.',
       'Masukkan wortel dan jagung muda dulu.',
       'Tambahkan sayuran lain, saus tiram, dan air.',
-      'Masak sebentar sampai sayur layu, angkat.',
+      'Masak 2 menit sampai sayur layu, angkat.',
     ],
   ),
   Resep(
@@ -131,7 +142,7 @@ const resepContoh = [
     ],
     langkah: [
       'Ulek cabai, bawang, dan terasi.',
-      'Tumis bumbu ulek sampai harum.',
+      'Tumis bumbu ulek selama 2 menit.',
       'Masukkan nasi dan kecap, aduk rata.',
       'Cicipi, tambah garam kalau kurang.',
       'Sajikan dengan timun dan kerupuk.',
@@ -153,7 +164,7 @@ const resepContoh = [
     langkah: [
       'Potong dadu wortel dan buncis.',
       'Tumis bawang putih, lalu orak-arik telur.',
-      'Masukkan sayuran, masak sampai empuk.',
+      'Masukkan sayuran, masak 3 menit sampai empuk.',
       'Masukkan nasi dan bumbu, aduk rata.',
       'Sajikan selagi hangat.',
     ],
@@ -173,4 +184,12 @@ List<Resep> cariResepContoh(String perintah) {
       .where((r) => kata.any((k) => r.judul.toLowerCase().contains(k)))
       .toList();
   return (hasil.isEmpty ? resepContoh : hasil).take(3).toList();
+}
+
+// ambil lama waktu dari teks langkah, contoh "aduk selama 2 menit" -> 120 detik
+int? durasiLangkah(String langkah) {
+  final m = RegExp(r'(\d+)\s*(menit|detik)').firstMatch(langkah.toLowerCase());
+  if (m == null) return null;
+  final angka = int.parse(m.group(1)!);
+  return m.group(2) == 'menit' ? angka * 60 : angka;
 }
