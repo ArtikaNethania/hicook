@@ -1,0 +1,240 @@
+import 'package:google_fonts/google_fonts.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../data/dummy/sample_recipes.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../theme/app_text.dart';
+import '../widgets/widgets.dart';
+
+// layar 07 Recipe detail
+class RecipeDetailScreen extends StatefulWidget {
+  const RecipeDetailScreen({super.key, required this.resep});
+
+  final Resep resep;
+
+  @override
+  State<RecipeDetailScreen> createState() => _RecipeDetailScreenState();
+}
+
+class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
+  final _bahanSiap = <int>{}; // index bahan yang udah dicentang
+  bool _disimpan = false;
+
+  Resep get r => widget.resep;
+
+  void _info(String teks) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(teks)));
+  }
+
+  void _mulaiMasak() {
+    // TODO: buka layar 08 Hands-free cooking
+    _info('Mode memasak segera hadir.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.pagePadding, AppSpacing.sm, AppSpacing.pagePadding, 0),
+              child: Row(
+                children: [
+                  AppIconButton(
+                    icon: LucideIcons.arrowLeft,
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: Text('Detail resep', style: AppText.h2)),
+                  AppIconButton(
+                    icon: _disimpan ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
+                    color: _disimpan ? AppColors.primary : null,
+                    onPressed: () {
+                      setState(() => _disimpan = !_disimpan);
+                      _info(_disimpan ? 'Resep disimpan.' : 'Resep dihapus dari simpanan.');
+                    },
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.pagePadding, AppSpacing.lg, AppSpacing.pagePadding, AppSpacing.lg),
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    child: Image.asset(
+                      r.fotoBesar ?? r.foto,
+                      height: 144,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Text(r.judul, style: AppText.h1.copyWith(fontSize: 26)),
+                  const SizedBox(height: AppSpacing.sm),
+                  _barisInfo(),
+                  const SizedBox(height: AppSpacing.xl),
+                  _judulBagian('Bahan-bahan',
+                      Text('Untuk ${r.porsi} porsi', style: AppText.link)),
+                  const SizedBox(height: AppSpacing.xs),
+                  for (var i = 0; i < r.bahan.length; i++) _itemBahan(i),
+                  const SizedBox(height: AppSpacing.lg),
+                  _judulBagian('Cara membuat',
+                      Text('${r.langkah.length} langkah', style: AppText.caption)),
+                  const SizedBox(height: AppSpacing.sm),
+                  for (var i = 0; i < r.langkah.length && i < 2; i++)
+                    Text('${i + 1}. ${r.langkah[i]}', style: AppText.body.copyWith(height: 1.5)),
+                  if (r.langkah.length > 2) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    GestureDetector(
+                      onTap: _mulaiMasak,
+                      child: Text('Lanjutkan bersama panduan HiCook →',
+                          style: AppText.label),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.lg),
+                  _kartuVideo(),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.pagePadding, AppSpacing.sm, AppSpacing.pagePadding, AppSpacing.lg),
+              child: AppButton(
+                label: 'Mulai masak hands-free',
+                icon: LucideIcons.mic,
+                large: true,
+                expand: true,
+                onPressed: _mulaiMasak,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _barisInfo() {
+    final abu = AppText.caption.copyWith(fontSize: 12);
+    return Row(
+      spacing: AppSpacing.lg,
+      children: [
+        Row(
+          spacing: AppSpacing.xs,
+          children: [
+            const Icon(LucideIcons.clock3, size: 12, color: AppColors.muted),
+            Text('${r.menit} menit', style: abu),
+          ],
+        ),
+        Text('${r.porsi} porsi', style: abu),
+        Text(
+          '${r.ratingText} (${r.ulasan})',
+          style: abu.copyWith(color: AppColors.primaryDark, fontWeight: FontWeight.w600),
+        ),
+      ],
+    );
+  }
+
+  Widget _judulBagian(String judul, Widget kanan) {
+    return Row(
+      children: [
+        Expanded(child: Text(judul, style: AppText.h3)),
+        kanan,
+      ],
+    );
+  }
+
+  Widget _itemBahan(int i) {
+    final siap = _bahanSiap.contains(i);
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      onTap: () => setState(() => siap ? _bahanSiap.remove(i) : _bahanSiap.add(i)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: AppSpacing.md),
+        child: Row(
+          spacing: AppSpacing.lg,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                color: siap ? AppColors.primary : AppColors.surface,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: siap ? AppColors.primary : AppColors.border),
+              ),
+              child: siap
+                  ? const Icon(LucideIcons.check, size: 14, color: AppColors.surface)
+                  : null,
+            ),
+            Expanded(
+              child: Text(
+                r.bahan[i],
+                style: AppText.body.copyWith(
+                  color: siap ? AppColors.muted : AppColors.text,
+                  decoration: siap ? TextDecoration.lineThrough : null,
+                  decorationColor: AppColors.muted,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _kartuVideo() {
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        // TODO: buka video (perintah "putar video" di dialog manager juga ke sini)
+        onTap: () => _info('Video segera hadir.'),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          child: Row(
+            spacing: AppSpacing.md,
+            children: [
+              Container(
+                width: 72,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: AppColors.primarySoft,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+                child: const Icon(LucideIcons.squarePlay, size: 22, color: AppColors.primary),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    Text(
+                      'Tonton cara masaknya',
+                      style: GoogleFonts.poppins(
+                          fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.heading),
+                    ),
+                    Text('YouTube · Dapur HiCook · 3:24', style: AppText.caption),
+                  ],
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.only(right: AppSpacing.sm),
+                child: Icon(LucideIcons.arrowUpRight, size: 18, color: AppColors.primary),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

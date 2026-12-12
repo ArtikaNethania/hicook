@@ -7,6 +7,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
 import '../widgets/widgets.dart';
+import 'recipe_detail_screen.dart';
 import 'voice_listening_screen.dart';
 
 // layar 06 Discovery ("Jelajah rasa")
@@ -163,7 +164,9 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                           highlight: '${r.ratingText}  ·  Resep teruji',
                           width: lebar,
                           onTap: () {
-                            // TODO: buka layar 07 Recipe detail
+                            Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => RecipeDetailScreen(resep: r)),
+                            );
                           },
                         ),
                     ],
