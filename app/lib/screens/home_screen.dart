@@ -11,9 +11,10 @@ import 'voice_listening_screen.dart';
 
 // layar 03 Beranda
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.nama = 'Ayu'});
+  const HomeScreen({super.key, this.nama = 'Ayu', this.onNavTap});
 
   final String nama;
+  final ValueChanged<int>? onNavTap; // pindah tab, diatur di MainShell
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -21,7 +22,6 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _scroll = ScrollController();
-  int _tab = 0;
   int _halaman = 0; // buat titik-titik di bawah carousel
 
   static const _lebarKartu = 168.0;
@@ -89,9 +89,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   SectionHeader(
                     title: 'Pilihan buat kamu',
                     actionLabel: 'Lihat semua',
-                    onAction: () {
-                      // TODO: buka layar 06 Jelajah
-                    },
+                    onAction: () => widget.onNavTap?.call(1),
                   ),
                   const SizedBox(height: AppSpacing.sm),
                 ],
@@ -112,10 +110,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ),
-      bottomNavigationBar: AppBottomNav(
-        currentIndex: _tab,
-        onTap: (i) => setState(() => _tab = i),
-      ),
+      bottomNavigationBar: AppBottomNav(currentIndex: 0, onTap: widget.onNavTap ?? (_) {}),
     );
   }
 

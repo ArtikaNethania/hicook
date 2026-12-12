@@ -7,6 +7,7 @@ class Resep {
     required this.tingkat,
     this.rating = 4.9,
     this.porsi = 2,
+    this.kategori = '',
   });
 
   final String judul;
@@ -15,6 +16,7 @@ class Resep {
   final String tingkat;
   final double rating;
   final int porsi;
+  final String kategori; // nasi, ayam, sayur (buat filter di Discovery)
 
   String get meta => '$menit menit · $tingkat';
   String get ratingText => '★ ${rating.toString().replaceAll('.', ',')}';
@@ -26,6 +28,7 @@ const resepContoh = [
     foto: 'assets/images/nasi_goreng.jpg',
     menit: 20,
     tingkat: 'Mudah',
+    kategori: 'nasi',
   ),
   Resep(
     judul: 'Ayam Kecap Rumahan',
@@ -33,30 +36,35 @@ const resepContoh = [
     menit: 30,
     tingkat: 'Mudah',
     porsi: 3,
+    kategori: 'ayam',
   ),
   Resep(
     judul: 'Soto Ayam Bening',
     foto: 'assets/images/soto_ayam.jpg',
     menit: 30,
     tingkat: 'Mudah',
+    kategori: 'ayam',
   ),
   Resep(
     judul: 'Capcay Sayur Segar',
     foto: 'assets/images/capcay.jpg',
     menit: 15,
     tingkat: 'Mudah',
+    kategori: 'sayur',
   ),
   Resep(
     judul: 'Nasi Goreng Kampung',
     foto: 'assets/images/nasi_goreng_2.jpg',
     menit: 15,
     tingkat: 'Mudah',
+    kategori: 'nasi',
   ),
   Resep(
     judul: 'Nasi Goreng Sayur',
     foto: 'assets/images/nasi_goreng_3.jpg',
     menit: 20,
     tingkat: 'Mudah',
+    kategori: 'nasi',
   ),
 ];
 

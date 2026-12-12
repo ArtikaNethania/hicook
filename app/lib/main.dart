@@ -2,7 +2,9 @@ import 'package:device_preview_plus/device_preview_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'screens/home_screen.dart';
+import 'screens/login_screen.dart';
+import 'screens/main_shell.dart';
+import 'screens/onboarding_screen.dart';
 import 'theme/app_theme.dart';
 
 void main() {
@@ -20,7 +22,31 @@ class HiCookApp extends StatelessWidget {
       locale: DevicePreview.locale(context),
       builder: DevicePreview.appBuilder,
       theme: AppTheme.light,
-      home: const HomeScreen(),
+      home: const _Awal(),
+    );
+  }
+}
+
+// alur awal: Onboarding -> (Login) -> MainShell
+class _Awal extends StatelessWidget {
+  const _Awal();
+
+  void _keAppUtama(BuildContext context) {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const MainShell()),
+      (_) => false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return OnboardingScreen(
+      onMulai: () => _keAppUtama(context),
+      onMasuk: () => Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => LoginScreen(onMasuk: (_) => _keAppUtama(context)),
+        ),
+      ),
     );
   }
 }
