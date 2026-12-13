@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'screens/login_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
+import 'services/stop_suara_observer.dart';
 import 'services/wake_global.dart';
 import 'theme/app_theme.dart';
 
@@ -20,9 +21,10 @@ class HiCookApp extends StatelessWidget {
     return MaterialApp(
       title: 'HiCook',
       navigatorKey: WakeGlobal.nav,
+      navigatorObservers: [StopSuaraSaatKembali()],
       debugShowCheckedModeBanner: false,
       locale: DevicePreview.locale(context),
-      builder: DevicePreview.appBuilder,
+      builder: (context, child) => StopSuaraSaatKetuk(child: DevicePreview.appBuilder(context, child)),
       theme: AppTheme.light,
       home: const _Awal(),
     );
