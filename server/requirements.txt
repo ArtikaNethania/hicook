@@ -1,0 +1,25 @@
+# server
+fastapi
+uvicorn[standard]
+pandas
+numpy
+rapidfuzz
+soundfile
+scipy
+
+# ASR (whisper finetune versi CTranslate2) + VAD Silero bawaan faster-whisper
+faster-whisper
+
+# NLU (IndoBERT intent + slot)
+torch
+transformers
+
+# wake word (openWakeWord diinstall terpisah pakai --no-deps, lihat README)
+onnxruntime
+scikit-learn==1.6.1   # sama dengan versi waktu wake word dilatih di Colab
+joblib
+requests
+tqdm
+
+# buat tes_ws.py
+websockets

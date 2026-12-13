@@ -1,0 +1,150 @@
+# server hicook: jalanin dari folder server/ pakai
+#   uvicorn main:app --host 0.0.0.0 --port 8000
+# app (HP) nyambung ke ws://<ip-laptop>:8000/ws, data resep lewat http://<ip-laptop>:8000/resep
+import json, re
+from contextlib import asynccontextmanager
+
+import pandas as pd
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+
+import config
+import model
+from dialog_manager import DialogManager, PencariResep, PORSI_DASAR, skala_bahan
+from sesi import Sesi
+
+M = {}            # model yang dimuat sekali
+STATUS = {}       # catatan model buat /status
+RESEP = None      # DataFrame semua resep
+PENCARI = None
+FAVORIT = []      # bookmark, dipakai bareng sama dialog manager (suara) dan tombol (REST)
+
+
+def muat_resep():
+    if not config.RESEP_JSON.exists():
+        raise SystemExit(f"resep_bersih.json belum ada di {config.RESEP_JSON}. Unduh dulu dari Drive ya.")
+    r = pd.read_json(config.RESEP_JSON)
+    kurang = {"id", "judul", "judul_norm", "kategori", "loves", "bahan", "langkah"} - set(r.columns)
+    if kurang:
+        raise SystemExit(f"resep_bersih.json kurang kolom {sorted(kurang)}. Pakai file dari Drive (Dataset HiCook/resep).")
+    if "url" not in r.columns:
+        r["url"] = ""
+    return r
+
+
+class DMBersama(DialogManager):
+    # dialog manager per koneksi, tapi daftar favoritnya sama dengan yang di REST
+    def reset(self):
+        super().reset()
+        self.favorit = FAVORIT
+
+
+@asynccontextmanager
+async def lifespan(app):
+    global RESEP, PENCARI
+    RESEP = muat_resep()
+    PENCARI = PencariResep(RESEP)
+    m, catatan = model.muat_semua()
+    M.update(m)
+    STATUS.update(catatan, resep=len(RESEP))
+    print("HiCook server siap:", json.dumps(STATUS, ensure_ascii=False))
+    yield
+
+
+app = FastAPI(title="HiCook", lifespan=lifespan)
+
+
+@app.get("/status")
+def status():
+    return {"ok": True, **STATUS}
+
+
+# ---------- resep ----------
+def _ringkas(r):
+    return {"id": r.id, "judul": r.judul, "kategori": r.kategori, "loves": int(r.loves),
+            "jumlah_bahan": len(r.bahan), "jumlah_langkah": len(r.langkah)}
+
+
+@app.get("/resep/rekomendasi")
+def rekomendasi(n: int = 6):
+    top = RESEP.sort_values("loves", ascending=False).head(n)
+    return [_ringkas(r) for r in top.itertuples()]
+
+
+@app.get("/resep")
+def cari(q: str = "", kategori: str = "", n: int = 20):
+    r = RESEP
+    if kategori:
+        r = r[r.kategori == kategori]
+    if q:
+        kata = PencariResep.bersihkan(q).split()
+        cocok = r[r.judul_norm.apply(lambda j: all(re.search(rf"\b{re.escape(k)}", j) for k in kata))]
+        if cocok.empty:
+            # pencarian toleran yang sama kayak dialog manager (typo, salah dengar)
+            rid = PENCARI.toleran(" ".join(kata))
+            cocok = r[r.id == rid] if rid else cocok
+        r = cocok
+    return [_ringkas(x) for x in r.sort_values("loves", ascending=False).head(n).itertuples()]
+
+
+@app.get("/resep/{rid}")
+def detail(rid: str, porsi: int = PORSI_DASAR):
+    hit = RESEP[RESEP.id == rid]
+    if hit.empty:
+        raise HTTPException(404, "resep nggak ketemu")
+    r = hit.iloc[0]
+    f = porsi / PORSI_DASAR
+    return {"id": r.id, "judul": r.judul, "kategori": r.kategori, "loves": int(r.loves), "porsi": porsi,
+            "bahan": [skala_bahan(b, f) for b in r.bahan], "langkah": list(r.langkah), "url": r.url,
+            "favorit": r.id in FAVORIT}
+
+
+# ---------- bookmark ----------
+@app.get("/favorit")
+def daftar_favorit():
+    urut = {rid: i for i, rid in enumerate(FAVORIT)}
+    r = RESEP[RESEP.id.isin(urut)].copy()
+    r["_urut"] = r.id.map(urut)
+    return [_ringkas(x) for x in r.sort_values("_urut").itertuples()]
+
+
+@app.post("/favorit/{rid}")
+def tambah_favorit(rid: str):
+    if rid not in set(RESEP.id):
+        raise HTTPException(404, "resep nggak ketemu")
+    if rid not in FAVORIT:
+        FAVORIT.append(rid)
+    return {"ok": True, "favorit": FAVORIT}
+
+
+@app.delete("/favorit/{rid}")
+def hapus_favorit(rid: str):
+    if rid in FAVORIT:
+        FAVORIT.remove(rid)
+    return {"ok": True, "favorit": FAVORIT}
+
+
+# ---------- suara ----------
+@app.websocket("/ws")
+async def ws(websocket: WebSocket, peserta: str = ""):
+    # peserta: kode user testing (P1-P5), dikirim app lewat ws://.../ws?peserta=P1
+    await websocket.accept()
+    s = Sesi(websocket, M, DMBersama(RESEP), peserta=peserta)
+    await s.kirim(type="siap", sesi=s.id, **STATUS)
+    try:
+        while True:
+            pesan = await websocket.receive()
+            if pesan.get("type") == "websocket.disconnect":
+                break
+            if pesan.get("bytes") is not None:
+                await s.audio(pesan["bytes"])
+            elif pesan.get("text"):
+                try:
+                    d = json.loads(pesan["text"])
+                except json.JSONDecodeError:
+                    await s.kirim(type="error", pesan="pesan bukan JSON")
+                    continue
+                await s.pesan_json(d)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        s.tutup()
