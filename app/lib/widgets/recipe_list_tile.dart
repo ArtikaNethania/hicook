@@ -16,6 +16,7 @@ class RecipeListTile extends StatelessWidget {
     this.highlight,
     this.trailing,
     this.onTap,
+    this.placeholderIcon = LucideIcons.chefHat,
   });
 
   final String title;
@@ -24,6 +25,7 @@ class RecipeListTile extends StatelessWidget {
   final String? highlight; // contoh: '★ 4,9 · Mudah'
   final Widget? trailing; // default panah serong
   final VoidCallback? onTap;
+  final IconData placeholderIcon; // ikon kalau resepnya ga punya foto (data server)
 
   @override
   Widget build(BuildContext context) {
@@ -70,7 +72,7 @@ class RecipeListTile extends StatelessWidget {
   Widget _foto() {
     final kosong = Container(
       color: AppColors.primarySoft,
-      child: const Center(child: Icon(LucideIcons.chefHat, color: AppColors.primary, size: 28)),
+      child: Center(child: Icon(placeholderIcon, color: AppColors.primary, size: 28)),
     );
     if (imageAsset == null) return kosong;
     return Image.asset(imageAsset!, fit: BoxFit.cover, errorBuilder: (_, _, _) => kosong);

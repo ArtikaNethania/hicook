@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../services/hicook_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
@@ -12,7 +13,8 @@ import '../widgets/widgets.dart';
 import 'voice_response_screen.dart';
 
 // layar 04 Mendengarkan
-// sementara teksnya masih simulasi, nanti diganti hasil ASR dari server (partial transcript)
+// kalau server nyambung: suara mic dikirim ke server, teks parsial dari Whisper muncul di kotak.
+// kalau ga nyambung: teksnya simulasi biar tampilannya tetap bisa dicoba
 class VoiceListeningScreen extends StatefulWidget {
   const VoiceListeningScreen({super.key, this.mulaiKetik = false});
 
@@ -33,21 +35,99 @@ class _VoiceListeningScreenState extends State<VoiceListeningScreen>
 
   static const _saran = ['Cari resep nasi goreng', 'Menu cepat dari telur'];
 
+  // ---- mode server ----
+  StreamSubscription<Map<String, dynamic>>? _dengar;
+  bool _pakaiServer = false;
+  bool _nunggu = false; // udah final, lagi nunggu jawaban
+  bool _pindah = false; // udah pindah ke layar jawaban
+  List<dynamic> _slots = const [];
+  String _keterangan = 'Teks muncul saat kamu bicara. Aku masih menyimak.';
+
+  final _hc = HiCookService.i;
+
   @override
   void initState() {
     super.initState();
     _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))
       ..repeat();
-    if (widget.mulaiKetik) {
-      _modeKetik = true;
-    } else {
-      _mulaiSimulasi('Cari resep nasi goreng...');
+    if (widget.mulaiKetik) _modeKetik = true;
+    _siapkan();
+  }
+
+  Future<void> _siapkan() async {
+    final online = await _hc.pastikanCek();
+    if (!mounted) return;
+    if (online) {
+      try {
+        await _hc.sambung();
+        _dengar = _hc.pesan.listen(_terima);
+        if (mounted) setState(() => _pakaiServer = true);
+        if (!_modeKetik) await _nyalakanMic();
+        return;
+      } catch (_) {
+        _info('Server nggak bisa dihubungi, pakai mode contoh dulu ya.');
+      }
     }
+    if (!_modeKetik) _mulaiSimulasi('Cari resep nasi goreng...');
+  }
+
+  Future<void> _nyalakanMic() async {
+    final ok = await _hc.mulaiMic();
+    if (!ok && mounted) {
+      _info('Izin mikrofon belum dikasih. Kamu bisa ketik saja.');
+      _gantiKeKetik();
+    }
+  }
+
+  void _terima(Map<String, dynamic> d) {
+    if (!mounted) return;
+    switch (d['type']) {
+      case 'parsial':
+        setState(() => _teks = '${d['teks']}');
+      case 'final':
+        final t = '${d['teks'] ?? ''}';
+        if (t.isEmpty) {
+          _hc.berhentiMic();
+          setState(() {
+            _teks = '';
+            _keterangan = 'Aku nggak dengar apa-apa. Coba lagi atau ketik saja.';
+          });
+        } else {
+          _slots = (d['slots'] as List?) ?? const [];
+          setState(() {
+            _teks = t;
+            _nunggu = true;
+            _keterangan = 'Sebentar, aku carikan...';
+          });
+        }
+      case 'jawaban':
+        if (_pindah) return;
+        _pindah = true;
+        _hc.berhentiMic();
+        final perintah = _teks.isNotEmpty ? _teks : _ketikController.text.trim();
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => VoiceResponseScreen(perintah: perintah, jawaban: d, slots: _slots),
+          ),
+        );
+      case 'error':
+        _info('${d['pesan']}');
+      case 'putus':
+        _info('Koneksi ke server putus.');
+    }
+  }
+
+  void _info(String teks) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(teks)));
   }
 
   @override
   void dispose() {
     _timerSimulasi?.cancel();
+    _dengar?.cancel();
+    _hc.berhentiMic();
     _anim.dispose();
     _ketikController.dispose();
     super.dispose();
@@ -68,6 +148,16 @@ class _VoiceListeningScreenState extends State<VoiceListeningScreen>
   }
 
   void _pilihSaran(String s) {
+    if (_pakaiServer) {
+      _hc.berhentiMic();
+      setState(() {
+        _modeKetik = false;
+        _teks = s;
+        _nunggu = true;
+      });
+      _hc.teks(s);
+      return;
+    }
     setState(() => _modeKetik = false);
     _mulaiSimulasi(s);
   }
@@ -75,8 +165,21 @@ class _VoiceListeningScreenState extends State<VoiceListeningScreen>
   void _berhenti() {
     _timerSimulasi?.cancel();
     final perintah = (_modeKetik ? _ketikController.text : _teks).replaceAll('...', '').trim();
+    if (_pakaiServer) {
+      _hc.berhentiMic();
+      if (perintah.isEmpty) {
+        Navigator.of(context).maybePop();
+        return;
+      }
+      // kirim apa yang udah kedengeran/diketik, jawabannya ditangkap di _terima
+      setState(() {
+        _teks = perintah;
+        _nunggu = true;
+      });
+      _hc.teks(perintah);
+      return;
+    }
     if (perintah.isEmpty) return;
-    // TODO: nanti perintah dikirim ke server lewat WebSocket, hasilnya dibawa ke layar 05
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => VoiceResponseScreen(perintah: perintah)),
     );
@@ -84,6 +187,7 @@ class _VoiceListeningScreenState extends State<VoiceListeningScreen>
 
   void _gantiKeKetik() {
     _timerSimulasi?.cancel();
+    if (_pakaiServer) _hc.berhentiMic();
     setState(() {
       _modeKetik = true;
       _ketikController.text = _teks.replaceAll('...', '');
@@ -119,7 +223,7 @@ class _VoiceListeningScreenState extends State<VoiceListeningScreen>
                   _kotakTeks(),
                   const SizedBox(height: AppSpacing.sm),
                   Text(
-                    'Teks muncul saat kamu bicara. Aku masih menyimak.',
+                    _keterangan,
                     textAlign: TextAlign.center,
                     style: AppText.tiny,
                   ),
@@ -150,7 +254,7 @@ class _VoiceListeningScreenState extends State<VoiceListeningScreen>
                 spacing: AppSpacing.sm,
                 children: [
                   AppButton(
-                    label: _modeKetik ? 'Kirim' : 'Berhenti mendengarkan',
+                    label: _nunggu ? 'Mencari...' : (_modeKetik ? 'Kirim' : 'Berhenti mendengarkan'),
                     icon: _modeKetik ? LucideIcons.send : LucideIcons.square,
                     large: true,
                     expand: true,
@@ -164,8 +268,11 @@ class _VoiceListeningScreenState extends State<VoiceListeningScreen>
                     expand: true,
                     onPressed: _modeKetik
                         ? () {
-                            setState(() => _modeKetik = false);
-                            _mulaiSimulasi('Cari resep nasi goreng...');
+                            setState(() {
+                              _modeKetik = false;
+                              _teks = '';
+                            });
+                            _pakaiServer ? _nyalakanMic() : _mulaiSimulasi('Cari resep nasi goreng...');
                           }
                         : _gantiKeKetik,
                   ),

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/dummy/sample_recipes.dart';
+import '../services/hicook_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
@@ -11,7 +14,7 @@ import 'recipe_detail_screen.dart';
 import 'voice_listening_screen.dart';
 
 // layar 06 Discovery ("Jelajah rasa")
-// filternya masih jalan di data contoh, nanti diganti hasil GET /resep dari server
+// kalau server nyambung, hasilnya dari GET /resep (11 ribuan resep). kalau ga, dari data contoh
 class DiscoveryScreen extends StatefulWidget {
   const DiscoveryScreen({super.key, this.onNavTap});
 
@@ -36,24 +39,70 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
   bool _mudah = false;
   bool _duaPorsi = false;
 
+  List<Resep> _dariServer = [];
+  bool _memuat = false;
+  Timer? _tunda;
+
+  bool get _online => HiCookService.i.online;
+
   @override
   void initState() {
     super.initState();
-    _cari.addListener(() => setState(() {})); // hasil langsung ke-filter waktu ngetik
+    _cari.addListener(_cariBerubah);
+    HiCookService.i.pastikanCek().then((online) {
+      // di data server chip pertama artinya "≤ 8 bahan", jadi awalnya dimatiin biar hasilnya ga kesaring
+      if (online && mounted) setState(() => _cepat = false);
+      _muatServer();
+    });
   }
 
   @override
   void dispose() {
+    _tunda?.cancel();
     _cari.dispose();
     super.dispose();
   }
 
+  void _cariBerubah() {
+    setState(() {});
+    // nunggu orangnya berhenti ngetik dulu baru nanya server
+    _tunda?.cancel();
+    _tunda = Timer(const Duration(milliseconds: 350), _muatServer);
+  }
+
+  Future<void> _muatServer() async {
+    if (!_online || !mounted) return;
+    // data server ga punya kategori nasi/sayur, jadi dua itu dicari lewat judul
+    final kat = _kategoriAktif == 'ayam' ? 'ayam' : '';
+    final kata = [if (_kategoriAktif == 'nasi' || _kategoriAktif == 'sayur') _kategoriAktif, _cari.text.trim()];
+    setState(() => _memuat = true);
+    try {
+      final r = await HiCookService.i.cari(
+          q: kata.where((k) => k.isNotEmpty).join(' '), kategori: kat, n: 60);
+      if (mounted) setState(() => _dariServer = r);
+    } catch (_) {
+      if (mounted) _info('Gagal ambil resep dari server.');
+    } finally {
+      if (mounted) setState(() => _memuat = false);
+    }
+  }
+
   List<Resep> get _hasil {
+    if (_online) {
+      // data server ga punya lama masak & tingkat, jadi chip-nya pakai jumlah bahan, langkah, & suka
+      return _dariServer.where((r) {
+        if (_cepat && r.nBahan > 8) return false;
+        if (_mudah && r.nLangkah > 6) return false;
+        if (_duaPorsi && (r.loves ?? 0) < 100) return false;
+        return true;
+      }).toList();
+    }
     final q = _cari.text.trim().toLowerCase();
     return resepContoh.where((r) {
       if (_kategoriAktif.isNotEmpty && r.kategori != _kategoriAktif) return false;
-      if (_cepat && r.menit > 30) return false;
-      if (_mudah && r.tingkat != 'Mudah') return false;
+      // data server ga punya lama masak, tingkat, & porsi, jadi filter ini cuma buat data contoh
+      if (_cepat && (r.menit ?? 0) > 30) return false;
+      if (_mudah && r.tingkat != null && r.tingkat != 'Mudah') return false;
       if (_duaPorsi && r.porsi != 2) return false;
       if (q.isNotEmpty && !r.judul.toLowerCase().contains(q)) return false;
       return true;
@@ -101,7 +150,10 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                       label: k.$2,
                       icon: k.$3,
                       aktif: _kategoriAktif == k.$1,
-                      onTap: () => setState(() => _kategoriAktif = k.$1),
+                      onTap: () {
+                        setState(() => _kategoriAktif = k.$1);
+                        _muatServer();
+                      },
                     ),
                   ),
               ],
@@ -113,18 +165,18 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                 spacing: AppSpacing.sm,
                 children: [
                   _ChipFilter(
-                    label: '≤ 30 menit',
+                    label: _online ? '≤ 8 bahan' : '≤ 30 menit',
                     icon: LucideIcons.clock3,
                     aktif: _cepat,
                     onTap: () => setState(() => _cepat = !_cepat),
                   ),
                   _ChipFilter(
-                    label: 'Mudah',
+                    label: _online ? '≤ 6 langkah' : 'Mudah',
                     aktif: _mudah,
                     onTap: () => setState(() => _mudah = !_mudah),
                   ),
                   _ChipFilter(
-                    label: '2 porsi',
+                    label: _online ? '100+ suka' : '2 porsi',
                     aktif: _duaPorsi,
                     onTap: () => setState(() => _duaPorsi = !_duaPorsi),
                   ),
@@ -135,7 +187,11 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
             Row(
               children: [
                 Expanded(child: Text('Inspirasi hari ini', style: AppText.h3)),
-                Text('${hasil.length} resep', style: AppText.link),
+                if (_memuat)
+                  const SizedBox(
+                      width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                else
+                  Text('${hasil.length} resep', style: AppText.link),
               ],
             ),
             const SizedBox(height: AppSpacing.md),
@@ -160,8 +216,9 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                         RecipeCard(
                           title: r.judul,
                           imageAsset: r.foto,
+                          placeholderIcon: r.ikon,
                           meta: r.meta,
-                          highlight: '${r.ratingText}  ·  Resep teruji',
+                          highlight: r.sorotan,
                           width: lebar,
                           onTap: () {
                             Navigator.of(context).push(

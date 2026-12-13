@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/dummy/sample_recipes.dart';
+import '../services/hicook_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
@@ -23,6 +24,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _scroll = ScrollController();
+  List<Resep> _resep = resepContoh; // diganti rekomendasi server kalau nyambung
   int _halaman = 0; // buat titik-titik di bawah carousel
 
   static const _lebarKartu = 168.0;
@@ -32,6 +34,15 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _scroll.addListener(_updateTitik);
+    _muat();
+  }
+
+  Future<void> _muat() async {
+    await HiCookService.i.pastikanCek();
+    if (!HiCookService.i.online) return;
+    final r = await HiCookService.i.rekomendasi(n: 6);
+    // resep pilihan (yang ada fotonya) tetap di depan, habis itu resep populer dari server
+    if (mounted) setState(() => _resep = [...resepContoh, ...r]);
   }
 
   @override
@@ -134,15 +145,16 @@ class _HomeScreenState extends State<HomeScreen> {
         controller: _scroll,
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.pagePadding),
-        itemCount: resepContoh.length,
+        itemCount: _resep.length,
         separatorBuilder: (_, _) => const SizedBox(width: _jarakKartu),
         itemBuilder: (context, i) {
-          final r = resepContoh[i];
+          final r = _resep[i];
           return RecipeCard(
             title: r.judul,
             imageAsset: r.foto,
+            placeholderIcon: r.ikon,
             meta: r.meta,
-            highlight: '${r.ratingText}  ·  Resep teruji',
+            highlight: r.sorotan,
             width: _lebarKartu,
             onTap: () {
               Navigator.of(context).push(

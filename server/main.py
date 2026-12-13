@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 
 import config
 import model
@@ -60,6 +61,8 @@ async def lifespan(app):
 
 
 app = FastAPI(title="HiCook", lifespan=lifespan)
+# app versi web (flutter run -d chrome) jalan di port lain, jadi perlu izin CORS. server cuma di jaringan lokal
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 
 @app.get("/status")
@@ -105,6 +108,14 @@ def detail(rid: str, porsi: int = PORSI_DASAR):
     return {"id": r.id, "judul": r.judul, "kategori": r.kategori, "loves": int(r.loves), "porsi": porsi,
             "bahan": [skala_bahan(b, f) for b in r.bahan], "langkah": list(r.langkah), "url": r.url,
             "favorit": r.id in FAVORIT}
+
+
+@app.get("/resep-banyak")
+def banyak(id: str = ""):
+    # beberapa resep sekaligus (dipakai layar hasil suara), contoh /resep-banyak?id=R1,R2,R3
+    ids = [i for i in id.split(",") if i]
+    r = RESEP[RESEP.id.isin(ids)].set_index("id")
+    return [_ringkas(r.loc[i].rename(i).to_frame().T.reset_index(names="id").iloc[0]) for i in ids if i in r.index]
 
 
 # ---------- bookmark ----------

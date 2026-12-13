@@ -4,6 +4,7 @@ import asyncio, json, time, uuid
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
+import pandas as pd
 
 import config
 import catatan
@@ -71,6 +72,37 @@ class Sesi:
             self.hp_bicara = False
         elif tipe == "reset":
             self.dm.reset()
+        elif tipe == "timer_tambah":
+            # tombol "Tambah 30 detik" di layar timer, biar timer di dialog manager ikut nambah
+            t = self.dm.timer
+            if t:
+                sisa = int(self.dm._sisa_timer()) + int(d.get("detik", 30))
+                self.dm.timer = {"total": sisa, "mulai": self.dm.jam(),
+                                 "jeda_sisa": sisa if t["jeda_sisa"] is not None else None}
+            await self.kirim(type="timer_ditambah", detik=int(d.get("detik", 30)))
+        elif tipe == "buka_resep_lokal":
+            # resep yang cuma ada di app (6 resep pilihan berfoto), dimasukin ke dialog manager sesi ini aja
+            r = d.get("resep") or {}
+            rid = str(r.get("id") or f"LOKAL_{abs(hash(r.get('judul', ''))) % 10000}")
+            baris = {"id": rid, "judul": r.get("judul", "Resep"), "judul_norm": str(r.get("judul", "")).lower(),
+                     "kategori": r.get("kategori", ""), "loves": 0, "url": "",
+                     "bahan": list(r.get("bahan", [])), "langkah": list(r.get("langkah", []))}
+            self.dm.resep.loc[rid] = pd.Series(baris)
+            self.dm._pilih_resep(rid)
+            self.dm.porsi = d.get("porsi", self.dm.porsi)
+            await self.kirim(type="resep_dibuka", id=rid)
+        elif tipe == "buka_resep":
+            # resep dibuka lewat tombol di app, kasih tahu dialog manager biar "mulai masak",
+            # "lanjut", "berapa porsi" dst nyambung ke resep yang sama
+            rid = d.get("id")
+            if rid in self.dm.resep.index:
+                self.dm._pilih_resep(rid)
+                self.dm.porsi = d.get("porsi", self.dm.porsi)
+                if d.get("langkah") is not None:
+                    self.dm.langkah = int(d["langkah"])
+                await self.kirim(type="resep_dibuka", id=rid)
+            else:
+                await self.kirim(type="error", pesan=f"resep {rid} nggak ada di server")
         else:
             await self.kirim(type="error", pesan=f"type '{tipe}' nggak dikenal")
 

@@ -229,7 +229,7 @@ class _BarisResep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rating = (resep['rating'] as num).toStringAsFixed(1).replaceAll('.', ',');
+    final rating = (resep['rating'] as num?)?.toStringAsFixed(1).replaceAll('.', ',');
     return Material(
       color: AppColors.surface,
       borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -259,7 +259,7 @@ class _BarisResep extends StatelessWidget {
                         Flexible(child: Text('${resep['waktu']} · ${resep['porsi']} porsi', style: AppText.caption)),
                       ],
                     ),
-                    Text('★ $rating  ·  ${resep['tingkat']}',
+                    Text(rating != null ? '★ $rating · ${resep['tingkat']}' : '♥ ${resep['loves']} suka',
                         style: AppText.caption.copyWith(
                             color: AppColors.primaryDark, fontWeight: FontWeight.w600)),
                   ],

@@ -1,0 +1,199 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:record/record.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+import '../data/dummy/sample_recipes.dart';
+import 'pengaturan_store.dart';
+import 'suara.dart';
+
+// penghubung app ke server HiCook di laptop (lihat dokumen format pesan app-server)
+//  - REST  : resep, detail, bookmark
+//  - WebSocket /ws : audio mic (PCM 16-bit, 16 kHz, mono) + pesan JSON
+// kalau server ga nyala, layar tetap jalan pakai data contoh (online = false)
+class HiCookService {
+  HiCookService._();
+  static final HiCookService i = HiCookService._();
+
+  bool online = false;
+  String status = 'belum dicek';
+
+  WebSocketChannel? _ws;
+  final _pesan = StreamController<Map<String, dynamic>>.broadcast();
+  AudioRecorder? _rekam;
+  StreamSubscription<Uint8List>? _alirMic;
+
+  /// semua pesan JSON dari server (siap, wake, parsial, final, jawaban, error, ...)
+  Stream<Map<String, dynamic>> get pesan => _pesan.stream;
+  bool get micNyala => _alirMic != null;
+
+  Future<String> _alamat() async {
+    final a = await PengaturanStore.alamatServer();
+    // waktu ngetes di Chrome di laptop yang sama, server ada di localhost
+    if (kIsWeb && a == PengaturanStore.serverBawaan) return 'localhost:8000';
+    return a;
+  }
+
+  // ---------- REST ----------
+  Future<dynamic> _get(String path) async {
+    final r = await http.get(Uri.parse('http://${await _alamat()}$path')).timeout(const Duration(seconds: 5));
+    if (r.statusCode != 200) throw Exception('server balas ${r.statusCode}');
+    return jsonDecode(utf8.decode(r.bodyBytes));
+  }
+
+  Future<bool>? _cek;
+
+  /// cek server cukup sekali, layar lain tinggal nunggu hasil yang sama
+  Future<bool> pastikanCek() => _cek ??= cekServer();
+
+  /// dipanggil sekali waktu app mulai / dari layar Pengaturan
+  Future<bool> cekServer() async {
+    try {
+      final s = await _get('/status') as Map<String, dynamic>;
+      online = true;
+      status = 'NLU ${s['nlu']}, ASR ${s['asr']}, wake word ${s['wakeword']}';
+    } catch (e) {
+      online = false;
+      status = 'server nggak kejangkau ($e)';
+    }
+    return online;
+  }
+
+  Future<List<Resep>> rekomendasi({int n = 8}) async {
+    if (!online) return resepContoh;
+    try {
+      final d = await _get('/resep/rekomendasi?n=$n') as List;
+      return [for (final x in d) Resep.dariServer(x as Map<String, dynamic>)];
+    } catch (_) {
+      return resepContoh;
+    }
+  }
+
+  Future<List<Resep>> cari({String q = '', String kategori = '', int n = 20}) async {
+    final d = await _get('/resep?q=${Uri.encodeQueryComponent(q)}&kategori=$kategori&n=$n') as List;
+    return [for (final x in d) Resep.dariServer(x as Map<String, dynamic>)];
+  }
+
+  Future<List<Resep>> banyak(List<String> ids) async {
+    if (ids.isEmpty) return [];
+    final d = await _get('/resep-banyak?id=${ids.join(',')}') as List;
+    return [for (final x in d) Resep.dariServer(x as Map<String, dynamic>)];
+  }
+
+  /// detail lengkap (bahan sudah diskala sesuai porsi)
+  Future<Resep> detail(String id, {int porsi = 2}) async =>
+      Resep.dariServer(await _get('/resep/$id?porsi=$porsi') as Map<String, dynamic>);
+
+  /// buat layar Bookmark (bentuk map-nya ngikutin dummy_favorit.dart punya Kezia)
+  Future<List<Map<String, dynamic>>> daftarFavorit() async {
+    final d = await _get('/favorit') as List;
+    return [
+      for (final x in d.cast<Map<String, dynamic>>())
+        {
+          'id': x['id'],
+          'judul': x['judul'],
+          'foto': null,
+          'waktu': '${x['jumlah_bahan']} bahan · ${x['jumlah_langkah']} langkah',
+          'porsi': 2,
+          'rating': null,
+          'loves': x['loves'],
+          'tingkat': '',
+          'favorit': true,
+        },
+    ];
+  }
+
+  Future<void> simpanFavorit(String id, bool simpan) async {
+    final uri = Uri.parse('http://${await _alamat()}/favorit/$id');
+    await (simpan ? http.post(uri) : http.delete(uri)).timeout(const Duration(seconds: 5));
+  }
+
+  // ---------- WebSocket ----------
+  Future<void> sambung({String peserta = ''}) async {
+    if (_ws != null) return;
+    final uri = Uri.parse('ws://${await _alamat()}/ws${peserta.isEmpty ? '' : '?peserta=$peserta'}');
+    final ws = WebSocketChannel.connect(uri);
+    await ws.ready.timeout(const Duration(seconds: 5));
+    _ws = ws;
+    ws.stream.listen(
+      (data) {
+        if (data is String) _pesan.add(jsonDecode(data) as Map<String, dynamic>);
+      },
+      onDone: _putus,
+      onError: (_) => _putus(),
+    );
+  }
+
+  void _putus() {
+    _ws = null;
+    berhentiMic();
+    _pesan.add({'type': 'putus'});
+  }
+
+  void kirim(Map<String, dynamic> d) => _ws?.sink.add(jsonEncode(d));
+
+  void teks(String t) => kirim({'type': 'teks', 'teks': t});
+
+  /// tombol di layar, lewat dialog manager juga biar state-nya sama kayak suara
+  void perintah(String intent, [List<List<String>> slots = const []]) =>
+      kirim({'type': 'perintah', 'intent': intent, 'slots': slots});
+
+  /// kasih tahu server resep yang lagi dibuka (dari tombol, bukan suara)
+  void bukaResep(String id, {int porsi = 2, int? langkah}) =>
+      kirim({'type': 'buka_resep', 'id': id, 'porsi': porsi, 'langkah': langkah});
+
+  /// resep yang cuma ada di app (6 resep pilihan berfoto): isinya dikirim biar bisa diperintah pakai suara.
+  /// keterangan kecil (tips) ikut digabung ke langkahnya, jadi ikut dibacakan
+  void bukaResepLokal(Resep r) => kirim({
+        'type': 'buka_resep_lokal',
+        'porsi': r.porsi,
+        'resep': {
+          'judul': r.judul,
+          'kategori': r.kategori,
+          'bahan': r.bahan,
+          'langkah': [
+            for (var i = 0; i < r.langkah.length; i++)
+              [r.langkah[i], if (r.tipLangkah(i) != null) r.tipLangkah(i)].join(' '),
+          ],
+        },
+      });
+
+  /// mulai kirim suara mic. wakeword = true -> server nunggu "Hi Cook" dulu
+  Future<bool> mulaiMic({bool wakeword = false}) async {
+    await sambung();
+    _rekam ??= AudioRecorder();
+    if (!await _rekam!.hasPermission()) return false;
+    kirim({'type': 'mulai', 'mode': wakeword ? 'wakeword' : 'tekan'});
+    if (_alirMic != null) return true; // mic udah nyala, cukup ganti mode
+    final alir = await _rekam!.startStream(const RecordConfig(
+      encoder: AudioEncoder.pcm16bits,
+      sampleRate: 16000,
+      numChannels: 1,
+      echoCancel: true,
+      noiseSuppress: true,
+    ));
+    _alirMic = alir.listen((potongan) => _ws?.sink.add(potongan));
+    return true;
+  }
+
+  Future<void> berhentiMic() async {
+    kirim({'type': 'berhenti'});
+    await _alirMic?.cancel();
+    _alirMic = null;
+    await _rekam?.stop();
+  }
+
+  /// bacakan jawaban. selama HP ngomong, server ngabaikan suara mic biar ga kedengeran sendiri
+  Future<void> ucapkan(String teks) async {
+    if (teks.trim().isEmpty) return;
+    kirim({'type': 'tts_mulai'});
+    try {
+      await Suara.bicara(teks);
+    } finally {
+      kirim({'type': 'tts_selesai'});
+    }
+  }
+}

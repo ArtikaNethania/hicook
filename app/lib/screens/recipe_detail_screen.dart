@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/dummy/sample_recipes.dart';
+import '../services/hicook_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
@@ -22,8 +23,48 @@ class RecipeDetailScreen extends StatefulWidget {
 class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   final _bahanSiap = <int>{}; // index bahan yang udah dicentang
   bool _disimpan = false;
+  bool _memuat = false;
+  late Resep _r = widget.resep;
 
-  Resep get r => widget.resep;
+  Resep get r => _r;
+
+  @override
+  void initState() {
+    super.initState();
+    _disimpan = widget.resep.favorit;
+    // kartu dari server cuma ringkasan, bahan & langkahnya diambil di sini
+    if (r.id != null && r.bahan.isEmpty) {
+      _memuat = true;
+      _muatDetail();
+    }
+  }
+
+  Future<void> _muatDetail() async {
+    try {
+      final d = await HiCookService.i.detail(r.id!, porsi: r.porsi);
+      if (mounted) {
+        setState(() {
+          _r = d;
+          _disimpan = d.favorit;
+        });
+      }
+    } catch (_) {
+      if (mounted) _info('Gagal ambil detail resep dari server.');
+    }
+    if (mounted) setState(() => _memuat = false);
+  }
+
+  Future<void> _tukarSimpan() async {
+    setState(() => _disimpan = !_disimpan);
+    _info(_disimpan ? 'Resep disimpan.' : 'Resep dihapus dari simpanan.');
+    if (r.id != null && HiCookService.i.online) {
+      try {
+        await HiCookService.i.simpanFavorit(r.id!, _disimpan);
+      } catch (_) {
+        if (mounted) _info('Bookmark gagal kesimpan di server.');
+      }
+    }
+  }
 
   void _info(String teks) {
     ScaffoldMessenger.of(context)
@@ -32,6 +73,10 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   }
 
   void _mulaiMasak() {
+    if (r.langkah.isEmpty) {
+      _info(_memuat ? 'Sebentar, langkahnya lagi dimuat.' : 'Resep ini belum punya langkah.');
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => CookingModeScreen(resep: r)),
     );
@@ -57,10 +102,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                   AppIconButton(
                     icon: _disimpan ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
                     color: _disimpan ? AppColors.primary : null,
-                    onPressed: () {
-                      setState(() => _disimpan = !_disimpan);
-                      _info(_disimpan ? 'Resep disimpan.' : 'Resep dihapus dari simpanan.');
-                    },
+                    onPressed: _tukarSimpan,
                   ),
                 ],
               ),
@@ -72,12 +114,20 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(AppRadius.md),
-                    child: Image.asset(
-                      r.fotoBesar ?? r.foto,
-                      height: 144,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                    ),
+                    child: (r.fotoBesar ?? r.foto) == null
+                        ? Container(
+                            height: 144,
+                            color: AppColors.primarySoft,
+                            child: const Center(
+                              child: Icon(LucideIcons.chefHat, size: 48, color: AppColors.primary),
+                            ),
+                          )
+                        : Image.asset(
+                            (r.fotoBesar ?? r.foto)!,
+                            height: 144,
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                          ),
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   Text(r.judul, style: AppText.h1.copyWith(fontSize: 26)),
@@ -87,10 +137,15 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                   _judulBagian('Bahan-bahan',
                       Text('Untuk ${r.porsi} porsi', style: AppText.link)),
                   const SizedBox(height: AppSpacing.xs),
+                  if (_memuat)
+                    const Padding(
+                      padding: EdgeInsets.all(AppSpacing.lg),
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
                   for (var i = 0; i < r.bahan.length; i++) _itemBahan(i),
                   const SizedBox(height: AppSpacing.lg),
                   _judulBagian('Cara membuat',
-                      Text('${r.langkah.length} langkah', style: AppText.caption)),
+                      Text('${r.nLangkah} langkah', style: AppText.caption)),
                   const SizedBox(height: AppSpacing.sm),
                   for (var i = 0; i < r.langkah.length && i < 2; i++)
                     Text('${i + 1}. ${r.langkah[i]}', style: AppText.body.copyWith(height: 1.5)),
@@ -133,12 +188,12 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
           spacing: AppSpacing.xs,
           children: [
             const Icon(LucideIcons.clock3, size: 12, color: AppColors.muted),
-            Text('${r.menit} menit', style: abu),
+            Text(r.menit != null ? '${r.menit} menit' : '${r.nLangkah} langkah', style: abu),
           ],
         ),
-        Text('${r.porsi} porsi', style: abu),
+        Text(r.menit != null ? '${r.porsi} porsi' : '${r.nBahan} bahan', style: abu),
         Text(
-          '${r.ratingText} (${r.ulasan})',
+          r.ratingText,
           style: abu.copyWith(color: AppColors.primaryDark, fontWeight: FontWeight.w600),
         ),
       ],

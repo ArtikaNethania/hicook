@@ -1,9 +1,10 @@
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/dummy/sample_recipes.dart';
+import '../services/hicook_service.dart';
+import '../services/suara.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
@@ -17,61 +18,90 @@ class VoiceResponseScreen extends StatefulWidget {
     super.key,
     this.perintah = 'Cari resep nasi goreng',
     this.hasil,
+    this.jawaban,
+    this.slots = const [],
   });
 
   final String perintah; // apa yang user bilang
   final List<Resep>? hasil; // kalau null pakai pencarian contoh
+  final Map<String, dynamic>? jawaban; // pesan "jawaban" dari server (tampil, ucap, aksi)
+  final List<dynamic> slots; // slot dari NLU, contoh [["makanan", "soto ayam"]]
 
   @override
   State<VoiceResponseScreen> createState() => _VoiceResponseScreenState();
 }
 
 class _VoiceResponseScreenState extends State<VoiceResponseScreen> {
-  final _tts = FlutterTts(); // TTS bawaan HP/browser, jalan offline
-  late final List<Resep> _resep;
+  List<Resep> _resep = [];
+  bool _memuat = false;
   bool _lagiBicara = false;
+
+  Map<String, dynamic>? get _j => widget.jawaban;
 
   @override
   void initState() {
     super.initState();
-    _resep = widget.hasil ?? cariResepContoh(widget.perintah);
-    _siapkanTts();
+    if (_j == null) {
+      _resep = widget.hasil ?? cariResepContoh(widget.perintah);
+    } else {
+      _memuat = true;
+      _muatDariAksi();
+      WidgetsBinding.instance.addPostFrameCallback((_) => _putarJawaban());
+    }
   }
 
-  Future<void> _siapkanTts() async {
-    await _tts.setLanguage('id-ID');
-    await _tts.setSpeechRate(0.5);
-    _tts.setCompletionHandler(() {
-      if (mounted) setState(() => _lagiBicara = false);
-    });
+  // jawaban server cuma bawa id resep, detail kartunya diambil lewat REST
+  Future<void> _muatDariAksi() async {
+    final aksi = _j!['aksi'] as Map<String, dynamic>?;
+    final hc = HiCookService.i;
+    try {
+      switch (aksi?['tipe']) {
+        case 'tampil_resep':
+          final id = '${aksi!['id']}';
+          final utama = await hc.banyak([id]);
+          final makanan = [for (final s in widget.slots) if (s is List && s.first == 'makanan') '${s.last}'];
+          final mirip = makanan.isEmpty ? <Resep>[] : await hc.cari(q: makanan.first, n: 4);
+          _resep = [...utama, ...mirip.where((r) => r.id != id)].take(3).toList();
+        case 'tampil_pilihan' || 'buka_favorit':
+          _resep = await hc.banyak([for (final i in (aksi!['id'] as List)) '$i']);
+      }
+    } catch (_) {
+      // kartunya ga muncul ga apa-apa, teks jawabannya tetap tampil
+    }
+    if (mounted) setState(() => _memuat = false);
   }
 
   @override
   void dispose() {
-    _tts.stop();
+    Suara.stop();
     super.dispose();
   }
 
   String get _jawaban {
+    if (_j != null) return '${_j!['tampil']}';
     if (_resep.isEmpty) return 'Maaf, aku belum nemu resep yang cocok. Coba sebut nama masakan lain ya.';
     final r = _resep.first;
-    return 'Aku temukan ${_resep.length} resep. ${r.judul} cuma ${r.menit} menit.';
+    return 'Aku temukan ${_resep.length} resep. ${r.judul} cuma ${r.menit ?? '-'} menit.';
   }
+
+  // teks yang dibacakan: server ngirim versi "ucap" (angka & singkatan udah jadi kata)
+  String get _ucapan => _j != null ? '${_j!['ucap'] ?? _j!['tampil']}' : _jawaban;
 
   // perkiraan durasi suara, kira-kira 2,5 kata per detik
   String get _durasi {
-    final detik = (_jawaban.split(' ').length / 2.5).ceil();
-    return '0:${detik.toString().padLeft(2, '0')}';
+    final detik = (_ucapan.split(' ').length / 2.5).ceil();
+    return '${detik ~/ 60}:${(detik % 60).toString().padLeft(2, '0')}';
   }
 
   Future<void> _putarJawaban() async {
     if (_lagiBicara) {
-      await _tts.stop();
-      setState(() => _lagiBicara = false);
+      await Suara.stop();
+      if (mounted) setState(() => _lagiBicara = false);
       return;
     }
     setState(() => _lagiBicara = true);
-    await _tts.speak(_jawaban);
+    await HiCookService.i.ucapkan(_ucapan);
+    if (mounted) setState(() => _lagiBicara = false);
   }
 
   void _tanyaLagi({bool ketik = false}) {
@@ -111,18 +141,21 @@ class _VoiceResponseScreenState extends State<VoiceResponseScreen> {
                   const SizedBox(height: AppSpacing.lg),
                   _barisAudio(),
                   const SizedBox(height: AppSpacing.xl),
-                  Text(
-                    '${_resep.length} RESEP PILIHAN',
-                    style: AppText.caption
-                        .copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.3),
-                  ),
+                  if (_memuat) const Center(child: CircularProgressIndicator()),
+                  if (_resep.isNotEmpty)
+                    Text(
+                      '${_resep.length} RESEP PILIHAN',
+                      style: AppText.caption
+                          .copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.3),
+                    ),
                   const SizedBox(height: AppSpacing.sm),
                   for (final r in _resep) ...[
                     RecipeListTile(
                       title: r.judul,
                       imageAsset: r.foto,
-                      meta: '${r.menit} menit · ${r.porsi} porsi',
-                      highlight: '${r.ratingText} · ${r.tingkat}',
+                      placeholderIcon: r.ikon,
+                      meta: r.info,
+                      highlight: r.menit != null ? '${r.ratingText} · ${r.tingkat}' : r.ratingText,
                       onTap: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(builder: (_) => RecipeDetailScreen(resep: r)),
@@ -209,7 +242,9 @@ class _VoiceResponseScreenState extends State<VoiceResponseScreen> {
             spacing: AppSpacing.xs,
             children: [
               Text(
-                _resep.isEmpty ? 'Hmm, belum ketemu' : 'Ini yang enak buat kamu!',
+                _resep.isNotEmpty
+                    ? 'Ini yang enak buat kamu!'
+                    : (_j != null ? 'Ini jawabanku' : 'Hmm, belum ketemu'),
                 style: AppText.h2,
               ),
               Text(_jawaban, style: AppText.bodySmall.copyWith(color: AppColors.muted)),

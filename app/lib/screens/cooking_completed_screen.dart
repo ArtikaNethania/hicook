@@ -153,8 +153,12 @@ class _CookingCompletedScreenState extends State<CookingCompletedScreen> {
         spacing: AppSpacing.md,
         children: [
           const Icon(LucideIcons.badgeCheck, size: 22, color: AppColors.primary),
-          Text('${r.menit} menit  ·  ${r.porsi} porsi  ·  ${r.langkah.length} langkah',
-              style: gaya),
+          Text(
+            r.menit != null
+                ? '${r.menit} menit  ·  ${r.porsi} porsi  ·  ${r.nLangkah} langkah'
+                : '${r.nBahan} bahan  ·  ${r.nLangkah} langkah',
+            style: gaya,
+          ),
         ],
       ),
     );

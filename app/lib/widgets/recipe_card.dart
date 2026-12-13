@@ -15,6 +15,7 @@ class RecipeCard extends StatelessWidget {
     this.highlight,
     this.width = 168,
     this.onTap,
+    this.placeholderIcon = LucideIcons.chefHat,
   });
 
   final String title;
@@ -23,6 +24,7 @@ class RecipeCard extends StatelessWidget {
   final String? highlight; // contoh: '★ 4,9  ·  Resep teruji'
   final double width;
   final VoidCallback? onTap;
+  final IconData placeholderIcon; // ikon kalau resepnya ga punya foto (data server)
 
   @override
   Widget build(BuildContext context) {
@@ -77,7 +79,7 @@ class RecipeCard extends StatelessWidget {
   Widget _foto() {
     final kosong = Container(
       color: AppColors.primarySoft,
-      child: const Center(child: Icon(LucideIcons.chefHat, color: AppColors.primary, size: 32)),
+      child: Center(child: Icon(placeholderIcon, color: AppColors.primary, size: 32)),
     );
     if (imageAsset == null) return kosong;
     return Image.asset(imageAsset!, fit: BoxFit.cover, errorBuilder: (_, _, _) => kosong);

@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/dummy/sample_recipes.dart';
+import '../services/hicook_service.dart';
 import '../services/suara.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -19,11 +20,13 @@ class CookingTimerScreen extends StatefulWidget {
     required this.resep,
     required this.langkahKe,
     required this.detik,
+    this.pakaiServer = false,
   });
 
   final Resep resep;
   final int langkahKe; // index langkah, mulai dari 0
   final int detik;
+  final bool pakaiServer; // true: perintah suara "Hi Cook, jeda timer" dst ikut ngatur timer ini
 
   @override
   State<CookingTimerScreen> createState() => _CookingTimerScreenState();
@@ -35,18 +38,49 @@ class _CookingTimerScreenState extends State<CookingTimerScreen> {
   late int _sisa = widget.detik;
   bool _jalan = true;
 
+  StreamSubscription<Map<String, dynamic>>? _dengar;
+
   bool get _habis => _sisa <= 0;
 
   @override
   void initState() {
     super.initState();
     _mulai();
+    if (widget.pakaiServer) _dengar = HiCookService.i.pesan.listen(_terima);
   }
 
   @override
   void dispose() {
     _ticker?.cancel();
+    _dengar?.cancel();
     super.dispose();
+  }
+
+  // perintah timer lewat suara. yang bacain jawabannya layar Mode memasak (di bawah layar ini)
+  void _terima(Map<String, dynamic> d) {
+    if (!mounted || d['type'] != 'jawaban') return;
+    final aksi = d['aksi'] as Map<String, dynamic>?;
+    switch (aksi?['tipe']) {
+      case 'timer_jeda':
+        setState(() => _jalan = false);
+      case 'timer_lanjut':
+        setState(() {
+          _jalan = true;
+          _sisa = (aksi!['detik'] as num?)?.toInt() ?? _sisa;
+        });
+        if (_ticker == null || !_ticker!.isActive) _mulai();
+      case 'timer_ubah':
+        final baru = (aksi!['detik'] as num).toInt();
+        setState(() {
+          _total = math.max(_total, baru);
+          _sisa = baru;
+        });
+        if (_ticker == null || !_ticker!.isActive) _mulai();
+      case 'timer_batal':
+        Navigator.of(context).maybePop();
+      case 'tampil_langkah' || 'selesai_masak':
+        Navigator.of(context).maybePop(); // user udah lanjut ke langkah lain
+    }
   }
 
   void _mulai() {
@@ -56,17 +90,21 @@ class _CookingTimerScreenState extends State<CookingTimerScreen> {
       setState(() => _sisa--);
       if (_habis) {
         _ticker?.cancel();
-        Suara.bicara('Waktunya habis! Ayo lanjut ke langkah berikutnya.');
+        const kalimat = 'Waktunya habis! Ayo lanjut ke langkah berikutnya.';
+        widget.pakaiServer ? HiCookService.i.ucapkan(kalimat) : Suara.bicara(kalimat);
       }
     });
   }
 
-  // nanti juga dipanggil dari aksi dialog manager (jeda, hentikan, tambah waktu)
+  // dari tombol. kalau server nyambung, dialog manager juga dikabarin biar timernya sama
   void jalankanAksi(String aksi) {
+    final hc = HiCookService.i;
     switch (aksi) {
       case 'jeda':
+        if (widget.pakaiServer) hc.teks(_jalan ? 'jeda timer' : 'lanjutkan timer');
         setState(() => _jalan = !_jalan);
       case 'tambah':
+        if (widget.pakaiServer) hc.kirim({'type': 'timer_tambah', 'detik': 30});
         setState(() {
           _total += 30;
           _sisa += 30;
@@ -74,6 +112,7 @@ class _CookingTimerScreenState extends State<CookingTimerScreen> {
         });
         if (_ticker == null || !_ticker!.isActive) _mulai();
       case 'hentikan':
+        if (widget.pakaiServer) hc.teks('batalkan timer');
         Navigator.of(context).maybePop();
     }
   }
