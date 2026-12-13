@@ -133,13 +133,19 @@ class Sesi:
             return
         pcm16 = np.frombuffer(data, np.int16)
         if self.status == "tunggu_wake":
-            skor = await _jalan("ww", self.m["ww"].cek, self.ww_state, pcm16)
-            if skor >= self.m["ww"].ambang:
-                t = time.perf_counter()
-                self._mulai_dengar()
-                self.t_wake = t
-                await self.kirim(type="wake", skor=round(skor, 3))
-                self.wake_ms = catatan.ms(t)
+            # wake word dinilai per 100 ms. kalau audionya datang numpuk (server lagi sibuk), dipecah lagi
+            for i in range(0, len(pcm16), 1600):
+                skor = await _jalan("ww", self.m["ww"].cek, self.ww_state, pcm16[i:i + 1600])
+                if skor >= self.m["ww"].ambang:
+                    t = time.perf_counter()
+                    self._mulai_dengar()
+                    self.t_wake = t
+                    await self.kirim(type="wake", skor=round(skor, 3))
+                    self.wake_ms = catatan.ms(t)
+                    sisa = pcm16[i + 1600:]
+                    if len(sisa):  # yang diucapin langsung abis "Hi Cook" jangan kebuang
+                        self.buf = sisa.astype(np.float32) / 32768
+                    return
             return
         if "asr" not in self.m:
             await self.kirim(type="error", pesan="ASR belum aktif di server, pakai Ketik saja dulu ya.")

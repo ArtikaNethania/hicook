@@ -150,13 +150,38 @@ async def ws(websocket: WebSocket, peserta: str = ""):
     await websocket.accept()
     s = Sesi(websocket, M, DMBersama(RESEP), peserta=peserta)
     await s.kirim(type="siap", sesi=s.id, **STATUS)
+
+    # pesan dari app ditampung dulu di antrean. kalau Whisper lagi lambat (laptop yang CPU-nya pelan),
+    # app tetap "kebaca" sama server, jadi koneksi ga diputus karena dikira macet (ping timeout)
+    antrean = asyncio.Queue()
+
+    async def terima():
+        try:
+            while True:
+                pesan = await websocket.receive()
+                await antrean.put(pesan)
+                if pesan.get("type") == "websocket.disconnect":
+                    return
+        except (WebSocketDisconnect, RuntimeError):
+            await antrean.put({"type": "websocket.disconnect"})
+
+    penerima = asyncio.create_task(terima())
+    tertunda = None
     try:
         while True:
-            pesan = await websocket.receive()
+            pesan, tertunda = tertunda or await antrean.get(), None
             if pesan.get("type") == "websocket.disconnect":
                 break
             if pesan.get("bytes") is not None:
-                await s.audio(pesan["bytes"])
+                # potongan audio yang udah numpuk diproses sekaligus, biar ga makin ketinggalan
+                potongan = [pesan["bytes"]]
+                while not antrean.empty():
+                    p = antrean.get_nowait()
+                    if p.get("bytes") is None:
+                        tertunda = p
+                        break
+                    potongan.append(p["bytes"])
+                await s.audio(b"".join(potongan))
             elif pesan.get("text"):
                 try:
                     d = json.loads(pesan["text"])
@@ -167,4 +192,5 @@ async def ws(websocket: WebSocket, peserta: str = ""):
     except WebSocketDisconnect:
         pass
     finally:
+        penerima.cancel()
         s.tutup()
