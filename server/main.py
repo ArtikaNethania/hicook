@@ -6,6 +6,9 @@
 import os
 os.environ.setdefault("OMP_WAIT_POLICY", "PASSIVE")
 os.environ.setdefault("KMP_BLOCKTIME", "0")
+# numpy/scikit-learn (dipakai wake word) cukup 1 thread, kalau ga thread BLAS-nya ikut rebutan CPU
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("VECLIB_MAXIMUM_THREADS", "1")
 
 import asyncio, json, re
 from contextlib import asynccontextmanager

@@ -84,6 +84,12 @@ class Sesi:
         self.status = "dengar"
         self._reset_ucapan()
         self.t_mulai_dengar = time.perf_counter()
+        self._panaskan_nlu()
+
+    def _panaskan_nlu(self, teks="carikan resep"):
+        # thread IndoBERT yang lama nganggur jadi lambat (di M1 bisa dipindah ke core hemat daya),
+        # jadi dipanasin sekali selagi user masih ngomong, biar pas final udah siap
+        asyncio.get_running_loop().create_task(_jalan("nlu", self.m["nlu"].prediksi, teks))
 
     def _selesai_dengar(self):
         # mode wakeword balik nunggu "Hi Cook", mode tekan berhenti
@@ -133,6 +139,7 @@ class Sesi:
                 if self.parsial_pertama_ms is None:
                     # dari mulai ngomong (menurut VAD) sampai parsial pertama kekirim
                     self.parsial_pertama_ms = round((durasi - mulai) * 1000 + asr_ms)
+                    self._panaskan_nlu(teks)
                 await self.kirim(type="parsial", teks=teks)
             return
         rekaman = self.buf.copy()

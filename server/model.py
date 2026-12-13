@@ -24,7 +24,7 @@ class WakeWord:
 
     def baru(self):
         # tiap koneksi punya penampung fitur sendiri
-        return {"fitur": self._owu.AudioFeatures(inference_framework="onnx"),
+        return {"fitur": self._owu.AudioFeatures(inference_framework="onnx", ncpu=1),
                 "skor": deque(maxlen=self.k)}
 
     def cek(self, st, pcm16):
