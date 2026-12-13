@@ -24,8 +24,6 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
   double _kecepatan = 1.0;
   bool _pengingat = true;
   bool _komunitas = false;
-  String? _galatServer;
-  final _server = TextEditingController();
 
   @override
   void initState() {
@@ -33,17 +31,10 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
     _muat();
   }
 
-  @override
-  void dispose() {
-    _server.dispose();
-    super.dispose();
-  }
-
   Future<void> _muat() async {
     final kecepatan = await PengaturanStore.kecepatan();
     final pengingat = await PengaturanStore.pengingat();
     final komunitas = await PengaturanStore.komunitas();
-    final server = await PengaturanStore.alamatServer();
     final mic = await _cekMic();
     if (!mounted) return;
     setState(() {
@@ -51,7 +42,6 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
       _pengingat = pengingat;
       _komunitas = komunitas;
       _micAktif = mic;
-      _server.text = server;
     });
   }
 
@@ -92,12 +82,6 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
   Future<void> _ubahKecepatan(double v) async {
     setState(() => _kecepatan = v);
     await PengaturanStore.setKecepatan(v);
-  }
-
-  Future<void> _ubahServer(String v) async {
-    final cocok = RegExp(r'^[\w.\-]+(:\d{1,5})?$').hasMatch(v.trim());
-    setState(() => _galatServer = cocok ? null : 'Isi seperti 192.168.1.10:8000');
-    if (cocok) await PengaturanStore.setAlamatServer(v);
   }
 
   String get _namaKecepatan => switch (_kecepatan) {
@@ -160,31 +144,6 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
                 PengaturanStore.setKomunitas(v);
               }),
             ]),
-            _judulBagian('Sambungan ke server'),
-            _kartu([
-              Text('Alamat server', style: AppText.title),
-              TextField(
-                controller: _server,
-                onChanged: _ubahServer,
-                keyboardType: TextInputType.url,
-                style: AppText.body,
-                decoration: InputDecoration(
-                  hintText: PengaturanStore.serverBawaan,
-                  hintStyle: AppText.body.copyWith(color: AppColors.muted),
-                  errorText: _galatServer,
-                  filled: true,
-                  fillColor: AppColors.background,
-                  isDense: true,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.md),
-                  border: _garis(AppColors.border),
-                  enabledBorder: _garis(AppColors.border),
-                  focusedBorder: _garis(AppColors.primary),
-                ),
-              ),
-              Text('Alamat laptop yang menjalankan server HiCook. HP dan laptop harus di WiFi yang sama.',
-                  style: AppText.caption),
-            ]),
             const SizedBox(height: AppSpacing.xl),
             Text(
               'Privasi kamu penting. Audio hanya dipakai untuk memahami perintah saat sesi aktif.',
@@ -198,11 +157,6 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
       ),
     );
   }
-
-  OutlineInputBorder _garis(Color warna) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        borderSide: BorderSide(color: warna),
-      );
 
   Widget _judulBagian(String teks) => Padding(
         padding: const EdgeInsets.only(top: AppSpacing.xl, bottom: AppSpacing.sm),

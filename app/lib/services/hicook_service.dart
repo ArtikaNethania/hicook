@@ -30,6 +30,8 @@ class HiCookService {
   Stream<Map<String, dynamic>> get pesan => _pesan.stream;
   bool get micNyala => _alirMic != null;
 
+  String? _alamatDicek;
+
   Future<String> _alamat() async {
     final a = await PengaturanStore.alamatServer();
     // waktu ngetes di Chrome di laptop yang sama, server ada di localhost
@@ -37,9 +39,21 @@ class HiCookService {
     return a;
   }
 
+  // alamat lengkap pakai http/https.
+  // IP laptop (192.168.x.x:8000) -> http biasa
+  // alamat tunnel (xxx.trycloudflare.com, tanpa port) -> https, biar bisa dites dari mana aja
+  Future<String> _dasar() async {
+    var a = (await _alamat()).trim();
+    if (a.endsWith('/')) a = a.substring(0, a.length - 1);
+    if (a.startsWith('http://') || a.startsWith('https://')) return a;
+    final host = a.split(':').first;
+    final lokal = a.contains(':') || host == 'localhost' || RegExp(r'^[\d.]+$').hasMatch(host);
+    return '${lokal ? 'http' : 'https'}://$a';
+  }
+
   // ---------- REST ----------
   Future<dynamic> _get(String path) async {
-    final r = await http.get(Uri.parse('http://${await _alamat()}$path')).timeout(const Duration(seconds: 5));
+    final r = await http.get(Uri.parse('${await _dasar()}$path')).timeout(const Duration(seconds: 8));
     if (r.statusCode != 200) throw Exception('server balas ${r.statusCode}');
     return jsonDecode(utf8.decode(r.bodyBytes));
   }
@@ -47,7 +61,17 @@ class HiCookService {
   Future<bool>? _cek;
 
   /// cek server cukup sekali, layar lain tinggal nunggu hasil yang sama
-  Future<bool> pastikanCek() => _cek ??= cekServer();
+  /// kalau alamat server diganti di Pengaturan, dicek ulang & websocket lama ditutup
+  Future<bool> pastikanCek() async {
+    final a = await _alamat();
+    if (a != _alamatDicek) {
+      _alamatDicek = a;
+      _cek = null;
+      await _ws?.sink.close();
+      _ws = null;
+    }
+    return _cek ??= cekServer();
+  }
 
   /// dipanggil sekali waktu app mulai / dari layar Pengaturan
   Future<bool> cekServer() async {
@@ -107,16 +131,18 @@ class HiCookService {
   }
 
   Future<void> simpanFavorit(String id, bool simpan) async {
-    final uri = Uri.parse('http://${await _alamat()}/favorit/$id');
-    await (simpan ? http.post(uri) : http.delete(uri)).timeout(const Duration(seconds: 5));
+    final uri = Uri.parse('${await _dasar()}/favorit/$id');
+    await (simpan ? http.post(uri) : http.delete(uri)).timeout(const Duration(seconds: 8));
   }
 
   // ---------- WebSocket ----------
   Future<void> sambung({String peserta = ''}) async {
     if (_ws != null) return;
-    final uri = Uri.parse('ws://${await _alamat()}/ws${peserta.isEmpty ? '' : '?peserta=$peserta'}');
+    // http -> ws, https -> wss
+    final dasar = (await _dasar()).replaceFirst('http', 'ws');
+    final uri = Uri.parse('$dasar/ws${peserta.isEmpty ? '' : '?peserta=$peserta'}');
     final ws = WebSocketChannel.connect(uri);
-    await ws.ready.timeout(const Duration(seconds: 5));
+    await ws.ready.timeout(const Duration(seconds: 8));
     _ws = ws;
     ws.stream.listen(
       (data) {
