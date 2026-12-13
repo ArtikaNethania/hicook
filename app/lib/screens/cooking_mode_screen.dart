@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/dummy/sample_recipes.dart';
 import '../services/hicook_service.dart';
 import '../services/suara.dart';
+import '../services/wake_global.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
@@ -36,6 +37,7 @@ class _CookingModeScreenState extends State<CookingModeScreen> {
   bool _pakaiServer = false;
   bool _timerTerbuka = false;
   String _dengarTeks = ''; // teks parsial waktu user ngomong setelah "Hi Cook"
+  int _nomorSuara = -1; // kalimat terakhir yang dibacain layar ini
 
   Resep get r => widget.resep;
   bool get _terakhir => _i == r.langkah.length - 1;
@@ -44,6 +46,7 @@ class _CookingModeScreenState extends State<CookingModeScreen> {
   @override
   void initState() {
     super.initState();
+    WakeGlobal.i.kunci(); // "Hi Cook" di layar ini diurus sendiri
     WidgetsBinding.instance.addPostFrameCallback((_) => _mulai());
   }
 
@@ -74,7 +77,9 @@ class _CookingModeScreenState extends State<CookingModeScreen> {
   void dispose() {
     _dengar?.cancel();
     _hc.berhentiMic();
-    Suara.stop();
+    // layar Selesai masak udah mulai ngomong duluan, jadi cuma stop kalimat dari layar ini
+    Suara.stopKalauTerakhir(_nomorSuara);
+    WakeGlobal.i.lepas(); // balik ke layar biasa, "Hi Cook" global nyala lagi
     super.dispose();
   }
 
@@ -114,12 +119,14 @@ class _CookingModeScreenState extends State<CookingModeScreen> {
         return;
     }
     _hc.ucapkan('${d['ucap'] ?? d['tampil'] ?? ''}');
+    _nomorSuara = Suara.nomor;
   }
 
   void _bacakan() {
     final tip = r.tipLangkah(_i);
     final teks = 'Langkah ${_i + 1}. ${r.langkah[_i]} ${tip ?? ''}';
     _pakaiServer ? _hc.ucapkan(teks) : Suara.bicara(teks);
+    _nomorSuara = Suara.nomor;
   }
 
   // dipanggil dari tombol. kalau server nyambung, lewat dialog manager (jawabannya ditangkap _terima)

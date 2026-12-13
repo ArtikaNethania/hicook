@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/dummy/sample_recipes.dart';
 import '../services/hicook_service.dart';
+import '../services/wake_global.dart';
 import 'bookmark_screen.dart';
 import 'discovery_screen.dart';
 import 'home_screen.dart';
@@ -22,6 +23,12 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   late int _tab = widget.tabAwal;
+
+  @override
+  void initState() {
+    super.initState();
+    WakeGlobal.i.mulai(); // dari sini "Hi Cook" bisa dipanggil di layar mana aja
+  }
 
   void _pindah(int i) {
     if (i != _tab) setState(() => _tab = i);

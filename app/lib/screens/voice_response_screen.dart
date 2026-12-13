@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/dummy/sample_recipes.dart';
 import '../services/hicook_service.dart';
 import '../services/suara.dart';
+import '../services/wake_global.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
@@ -71,9 +72,12 @@ class _VoiceResponseScreenState extends State<VoiceResponseScreen> {
     if (mounted) setState(() => _memuat = false);
   }
 
+  int _nomorSuara = -1; // kalimat terakhir yang dibacain layar ini
+
   @override
   void dispose() {
-    Suara.stop();
+    // jangan Suara.stop() biasa: layar berikutnya (misal mode masak) udah mulai ngomong duluan
+    Suara.stopKalauTerakhir(_nomorSuara);
     super.dispose();
   }
 
@@ -100,8 +104,13 @@ class _VoiceResponseScreenState extends State<VoiceResponseScreen> {
       return;
     }
     setState(() => _lagiBicara = true);
-    await HiCookService.i.ucapkan(_ucapan);
-    if (mounted) setState(() => _lagiBicara = false);
+    final selesai = HiCookService.i.ucapkan(_ucapan);
+    _nomorSuara = Suara.nomor;
+    await selesai;
+    if (!mounted) return;
+    setState(() => _lagiBicara = false);
+    // HiCook nanya ("mau yang mana?", "mau mulai masak?") -> langsung dengerin jawabannya
+    if (_j != null && _ucapan.trim().endsWith('?')) WakeGlobal.i.dengarJawaban();
   }
 
   void _tanyaLagi({bool ketik = false}) {

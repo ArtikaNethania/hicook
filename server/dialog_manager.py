@@ -268,6 +268,11 @@ class DialogManager:
             # kalimat pendek dianggap nama masakan, tapi cuma kalau resepnya ketemu
             if intent == "cari_resep" or (intent == "lainnya" and len(teks_n.split()) <= 4 and self.pencari.cari(teks)):
                 intent, s = "cari_resep", {"makanan": teks}
+        # cuma nyebut nama masakan ("soto ayam") tanpa "cari resep" -> anggap nyari resep.
+        # pakai pencarian persis aja biar kalimat lain ("terima kasih") ga nyasar jadi resep
+        if (tunggu is None and intent == "lainnya" and self.langkah < 0 and len(teks_n.split()) <= 4
+                and self.pencari.persis(self.pencari.bersihkan(teks))):
+            intent, s = "cari_resep", {"makanan": teks}
         if tunggu == "durasi" and intent in ("lainnya", "set_timer", "kontrol_timer") and durasi_ke_detik(teks):
             intent, s = "set_timer", {"durasi": teks}
         if tunggu == "jumlah" and intent in ("lainnya", "ubah_porsi") and kata_ke_angka(teks):
@@ -443,10 +448,12 @@ class DialogManager:
         return self._jawab("Oke, kembali ke beranda.", {"tipe": "buka_beranda"})
 
     def _buka_favorit(self, s, t):
-        if not self.favorit:
+        # resep lokal (6 resep pilihan) dari sesi lain ga ada di tabel sesi ini, dilewati
+        ada = [i for i in self.favorit if i in self.resep.index]
+        if not ada:
             return self._jawab("Daftar favoritmu masih kosong.", {"tipe": "buka_favorit", "id": []})
-        nama = [self.resep.loc[i].judul for i in self.favorit]
-        return self._jawab("Resep favoritmu: " + ", ".join(nama) + ".", {"tipe": "buka_favorit", "id": list(self.favorit)})
+        nama = [self.resep.loc[i].judul for i in ada]
+        return self._jawab("Resep favoritmu: " + ", ".join(nama) + ".", {"tipe": "buka_favorit", "id": ada})
 
     def _simpan_resep(self, s, t):
         if (j := self._butuh_resep(s)): return j

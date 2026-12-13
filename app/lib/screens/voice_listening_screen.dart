@@ -10,6 +10,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
 import '../widgets/widgets.dart';
+import '../services/wake_global.dart';
 import 'voice_response_screen.dart';
 
 // layar 04 Mendengarkan
@@ -51,6 +52,7 @@ class _VoiceListeningScreenState extends State<VoiceListeningScreen>
     _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))
       ..repeat();
     if (widget.mulaiKetik) _modeKetik = true;
+    WakeGlobal.i.kunci(); // selama layar ini, mic diurus di sini
     _siapkan();
   }
 
@@ -103,18 +105,21 @@ class _VoiceListeningScreenState extends State<VoiceListeningScreen>
       case 'jawaban':
         if (_pindah) return;
         _pindah = true;
-        _hc.berhentiMic();
-        final perintah = _teks.isNotEmpty ? _teks : _ketikController.text.trim();
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (_) => VoiceResponseScreen(perintah: perintah, jawaban: d, slots: _slots),
-          ),
-        );
+        _keJawaban(d);
       case 'error':
         _info('${d['pesan']}');
       case 'putus':
         _info('Koneksi ke server putus.');
     }
+  }
+
+  // "mulai masak" -> Mode masak, "bacakan bahannya" -> Detail, lainnya -> layar jawaban
+  Future<void> _keJawaban(Map<String, dynamic> d) async {
+    final nav = Navigator.of(context);
+    // mic ditutup dulu sampai beres, biar ga tabrakan sama mic di layar berikutnya
+    await _hc.berhentiMic();
+    final perintah = _teks.isNotEmpty ? _teks : _ketikController.text.trim();
+    await WakeGlobal.i.bukaJawaban(nav, d, perintah: perintah, slots: _slots, ganti: true);
   }
 
   void _info(String teks) {
@@ -127,7 +132,10 @@ class _VoiceListeningScreenState extends State<VoiceListeningScreen>
   void dispose() {
     _timerSimulasi?.cancel();
     _dengar?.cancel();
-    _hc.berhentiMic();
+    // kalau udah pindah lewat jawaban, mic-nya udah dimatiin di _keJawaban
+    // (dimatiin lagi di sini bisa ikut matiin mic layar masak yang baru nyala)
+    if (!_pindah) _hc.berhentiMic();
+    WakeGlobal.i.lepas();
     _anim.dispose();
     _ketikController.dispose();
     super.dispose();

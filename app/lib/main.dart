@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'screens/login_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
+import 'services/wake_global.dart';
 import 'theme/app_theme.dart';
 
 void main() {
@@ -18,6 +19,7 @@ class HiCookApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'HiCook',
+      navigatorKey: WakeGlobal.nav,
       debugShowCheckedModeBanner: false,
       locale: DevicePreview.locale(context),
       builder: DevicePreview.appBuilder,

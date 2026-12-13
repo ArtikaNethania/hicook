@@ -3,7 +3,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/dummy/sample_recipes.dart';
+import '../services/hicook_service.dart';
 import '../services/suara.dart';
+import '../services/wake_global.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
@@ -23,12 +25,62 @@ class CookingCompletedScreen extends StatefulWidget {
 class _CookingCompletedScreenState extends State<CookingCompletedScreen> {
   Resep get r => widget.resep;
 
+  final _hc = HiCookService.i;
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => Suara.bicara('Yeay, kamu berhasil! ${r.judul} siap disajikan.'),
-    );
+    WakeGlobal.i.tanganiDulu = _tangani;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ucapan = 'Yeay, kamu berhasil! ${r.judul} siap disajikan.';
+      if (_hc.online) {
+        // abis nanya, mic langsung dengerin jawabannya (ga perlu "Hi Cook")
+        WakeGlobal.i.ucapLaluDengar('$ucapan Mau dibagikan ke komunitas, atau disimpan untuk nanti?');
+      } else {
+        Suara.bicara(ucapan);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    if (WakeGlobal.i.tanganiDulu == _tangani) WakeGlobal.i.tanganiDulu = null;
+    super.dispose();
+  }
+
+  // jawaban suara di layar ini: "simpan" / "bagikan" dikerjain di sini,
+  // jawaban tanpa aksi (misal "nanti aja") cukup dibacain, sisanya (cari resep dll) diurus WakeGlobal
+  bool _tangani(Map<String, dynamic> d) {
+    if (!mounted) return false;
+    final tipe = (d['aksi'] as Map?)?['tipe'];
+    final ucap = '${d['ucap'] ?? d['tampil'] ?? ''}';
+    switch (tipe) {
+      case 'simpan_favorit':
+        _hc.ucapkan(ucap);
+        _simpan(sudahDiServer: true);
+        return true;
+      case 'bagikan':
+        _hc.ucapkan(ucap);
+        _bagikan();
+        return true;
+      case null:
+        _hc.ucapkan(ucap);
+        return true;
+    }
+    return false;
+  }
+
+  void _bagikan() => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const TambahResepScreen()),
+      );
+
+  void _simpan({bool sudahDiServer = false}) {
+    // resep dari server ikut masuk bookmark server (resep pilihan berfoto belum punya id)
+    if (!sudahDiServer && r.id != null && _hc.online) {
+      _hc.simpanFavorit(r.id!, true).catchError((_) {});
+    }
+    _info('${r.judul} disimpan ke resep tersimpan.');
+    _keBeranda();
   }
 
   void _info(String teks) {
@@ -93,9 +145,7 @@ class _CookingCompletedScreenState extends State<CookingCompletedScreen> {
                     icon: LucideIcons.send,
                     large: true,
                     expand: true,
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const TambahResepScreen()),
-                    ),
+                    onPressed: _bagikan,
                   ),
                   AppButton(
                     label: 'Simpan untuk nanti',
@@ -103,10 +153,7 @@ class _CookingCompletedScreenState extends State<CookingCompletedScreen> {
                     variant: AppButtonVariant.outline,
                     large: true,
                     expand: true,
-                    onPressed: () {
-                      _info('${r.judul} disimpan ke resep tersimpan.');
-                      _keBeranda();
-                    },
+                    onPressed: _simpan,
                   ),
                 ],
               ),

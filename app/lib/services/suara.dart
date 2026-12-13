@@ -11,6 +11,12 @@ class Suara {
   static final _tts = FlutterTts();
   static bool _siap = false;
   static double _faktor = 1.0; // bisa diubah lewat perintah "bacakan lebih cepat/pelan"
+  static int _nomor = 0; // nambah tiap ada kalimat baru yang dibacain
+  static int _dihentikan = 0; // nomor kalimat terakhir yang di-stop
+
+  /// nomor kalimat terakhir. layar nyimpen ini abis mulai ngomong,
+  /// biar pas ditutup cuma matiin suaranya sendiri (bukan suara layar berikutnya)
+  static int get nomor => _nomor;
 
   /// nama suara Indonesia yang kepakai, null kalau perangkatnya ga punya (jadinya logat Inggris)
   static String? suaraIndo;
@@ -20,13 +26,15 @@ class Suara {
     await _tts.setLanguage('id-ID');
     await _tts.awaitSpeakCompletion(true); // speak() baru selesai setelah suaranya habis
     await _pilihSuaraIndo();
-    _siap = true;
+    // kalau daftar suara browser belum kemuat, jangan dianggap siap biar dicoba lagi pas ngomong berikutnya
+    // (sebelumnya sekali gagal, sepanjang sesi kepakai suara Inggris)
+    _siap = suaraIndo != null;
   }
 
   // setLanguage aja kadang ga cukup (Chrome di Mac tetap pakai suara Inggris),
   // jadi suara Indonesia-nya dipilih langsung dari daftar suara perangkat
   static Future<void> _pilihSuaraIndo() async {
-    for (var coba = 0; coba < 3; coba++) {
+    for (var coba = 0; coba < 5; coba++) {
       final daftar = (await _tts.getVoices as List?) ?? const [];
       final indo = [
         for (final v in daftar)
@@ -39,6 +47,7 @@ class Suara {
         final v = indo.first;
         await _tts.setVoice({'name': '${v['name']}', 'locale': '${v['locale']}'});
         suaraIndo = '${v['name']}';
+        debugPrint('HiCook suara: $suaraIndo (pilihan: ${indo.map((x) => x['name']).join(', ')})');
         return;
       }
       // di browser daftar suaranya kadang belum kemuat di awal
@@ -46,27 +55,72 @@ class Suara {
     }
   }
 
+  // suara "Google Bahasa Indonesia" lebih natural. di HP Android jalan offline di mesin TTS HP.
+  // di Chrome laptop suara Google itu online (teksnya dikirim ke Google), jadi kalau mau
+  // full lokal waktu demo di laptop, ganti jadi false biar pakai Damayanti (suara bawaan Mac)
+  static const googleDiWeb = true;
+
   static int _nilai(String nama) {
     final n = nama.toLowerCase();
-    if (n.contains('damayanti')) return kIsWeb ? 3 : 2;
-    if (n.contains('google')) return kIsWeb ? 2 : 3;
+    if (n.contains('google')) return (!kIsWeb || googleDiWeb) ? 3 : 2;
+    if (n.contains('damayanti')) return (!kIsWeb || googleDiWeb) ? 2 : 3;
     return 1;
   }
 
   // selesai (Future-nya beres) waktu suaranya udah habis dibacakan
   static Future<void> bicara(String teks) async {
+    final nomorIni = ++_nomor; // harus sebelum await pertama, biar layar langsung dapet nomornya
     await _siapkan();
     final kecepatan = await PengaturanStore.kecepatan(); // 1.0 = normal
     // skala rate beda: di Chrome 1.0 = normal, di Android 0.5 = normal
     final dasar = kIsWeb ? 1.0 : 0.5;
     await _tts.setSpeechRate((dasar * kecepatan * _faktor).clamp(0.2, kIsWeb ? 2.0 : 1.0));
-    // jangan stop() tepat sebelum speak() di Chrome, suaranya suka ilang (bug speechSynthesis)
+    if (nomorIni != _nomor) return; // keburu ada kalimat baru
+
+    // di HP kalimat sebelumnya dihentiin dulu. di Chrome jangan: speak() abis stop() jadi diem
+    // (Chrome nyelesaiin kalimat lama yang di-stop belakangan, kalimat barunya ikut ketimpa)
     if (!kIsWeb) await _tts.stop();
-    // jaga-jaga kalau browser ga pernah ngabarin suaranya selesai, biar app ga nunggu selamanya
-    await _tts.speak(teks).timeout(Duration(seconds: 3 + teks.length ~/ 8), onTimeout: () => null);
+
+    // dibacain per kalimat: suara Google di Chrome suka berhenti sendiri kalau teksnya kepanjangan
+    for (final bagian in _potong(teks)) {
+      if (nomorIni != _nomor || _dihentikan >= nomorIni) return;
+      // jaga-jaga kalau browser ga pernah ngabarin suaranya selesai, biar app ga nunggu selamanya
+      await _tts.speak(bagian).timeout(Duration(seconds: 3 + bagian.length ~/ 8), onTimeout: () => null);
+    }
+  }
+
+  // pecah per kalimat (. ? ! ;), terus digabung lagi jadi potongan maksimal ~160 huruf
+  static List<String> _potong(String teks) {
+    final kalimat = teks
+        .split(RegExp(r'(?<=[.?!;])\s+'))
+        // kalimat yang kepanjangan (misal daftar bahan) dipecah lagi per koma
+        .expand((k) => k.length > 160 ? k.split(RegExp(r'(?<=,)\s+')) : [k])
+        .map((k) => k.trim())
+        .where((k) => k.isNotEmpty);
+    final hasil = <String>[];
+    var isi = '';
+    for (final k in kalimat) {
+      if (isi.isNotEmpty && isi.length + k.length > 160) {
+        hasil.add(isi);
+        isi = k;
+      } else {
+        isi = isi.isEmpty ? k : '$isi $k';
+      }
+    }
+    if (isi.isNotEmpty) hasil.add(isi);
+    return hasil;
   }
 
   static void ubahKecepatan(bool naik) => _faktor = (naik ? _faktor + 0.2 : _faktor - 0.2).clamp(0.6, 1.6);
 
-  static Future<void> stop() => _tts.stop();
+  static Future<void> stop() {
+    _dihentikan = _nomor; // potongan kalimat berikutnya ga usah dibacain
+    return _tts.stop();
+  }
+
+  /// dipanggil waktu layar ditutup: stop cuma kalau yang lagi dibacain masih kalimat dari layar itu.
+  /// (pas pindah layar, layar baru udah mulai ngomong duluan sebelum layar lama ditutup)
+  static Future<void> stopKalauTerakhir(int nomorku) async {
+    if (nomorku == _nomor) await stop();
+  }
 }
