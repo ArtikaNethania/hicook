@@ -1,7 +1,13 @@
 # server hicook: jalanin dari folder server/ pakai
 #   uvicorn main:app --host 0.0.0.0 --port 8000
 # app (HP) nyambung ke ws://<ip-laptop>:8000/ws, data resep lewat http://<ip-laptop>:8000/resep
-import json, re
+# thread yang nganggur langsung tidur, biar Whisper & IndoBERT ga rebutan CPU
+# (harus diset sebelum torch / ctranslate2 diimport)
+import os
+os.environ.setdefault("OMP_WAIT_POLICY", "PASSIVE")
+os.environ.setdefault("KMP_BLOCKTIME", "0")
+
+import asyncio, json, re
 from contextlib import asynccontextmanager
 
 import pandas as pd
@@ -10,7 +16,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 import config
 import model
 from dialog_manager import DialogManager, PencariResep, PORSI_DASAR, skala_bahan
-from sesi import Sesi
+from sesi import Sesi, _THREAD
 
 M = {}            # model yang dimuat sekali
 STATUS = {}       # catatan model buat /status
@@ -43,7 +49,7 @@ async def lifespan(app):
     global RESEP, PENCARI
     RESEP = muat_resep()
     PENCARI = PencariResep(RESEP)
-    m, catatan = model.muat_semua()
+    m, catatan = await asyncio.get_running_loop().run_in_executor(_THREAD["nlu"], model.muat_semua)
     M.update(m)
     STATUS.update(catatan, resep=len(RESEP))
     print("HiCook server siap:", json.dumps(STATUS, ensure_ascii=False))

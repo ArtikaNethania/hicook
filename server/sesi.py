@@ -1,11 +1,22 @@
 # satu sesi = satu koneksi WebSocket dari app
 # alur suara: (wake word) -> dengar -> parsial tiap potongan -> final -> NLU -> dialog manager -> jawaban
 import asyncio, json, time, uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
 import config
 import catatan
+
+
+# tiap model punya satu thread tetap. PyTorch (apalagi MPS) jadi lambat banget kalau
+# tiap pemanggilan pindah-pindah thread kayak asyncio.to_thread biasa
+_THREAD = {"nlu": ThreadPoolExecutor(1, "nlu"), "asr": ThreadPoolExecutor(1, "asr"),
+           "ww": ThreadPoolExecutor(1, "ww")}
+
+
+async def _jalan(nama, fungsi, *args):
+    return await asyncio.get_running_loop().run_in_executor(_THREAD[nama], fungsi, *args)
 
 
 class Sesi:
@@ -84,7 +95,7 @@ class Sesi:
             return
         pcm16 = np.frombuffer(data, np.int16)
         if self.status == "tunggu_wake":
-            skor = await asyncio.to_thread(self.m["ww"].cek, self.ww_state, pcm16)
+            skor = await _jalan("ww", self.m["ww"].cek, self.ww_state, pcm16)
             if skor >= self.m["ww"].ambang:
                 t = time.perf_counter()
                 self._mulai_dengar()
@@ -104,7 +115,7 @@ class Sesi:
 
     async def _proses_dengar(self, durasi):
         asr = self.m["asr"]
-        ts = await asyncio.to_thread(asr.suara, self.buf)
+        ts = await _jalan("asr", asr.suara, self.buf)
         if not ts:
             if durasi >= config.TUNGGU_BICARA:          # ga ada yang ngomong
                 await self.kirim(type="final", teks="", intent=None, skor=0, slots=[])
@@ -114,7 +125,7 @@ class Sesi:
         final = durasi - akhir >= config.DIAM_AKHIR or durasi >= config.MAKS_UCAPAN
         awal = int(max(0.0, mulai - 0.2) * config.SR)
         t0 = time.perf_counter()
-        teks = await asyncio.to_thread(asr.transkrip, self.buf[awal:])
+        teks = await _jalan("asr", asr.transkrip, self.buf[awal:])
         asr_ms = catatan.ms(t0)
         if not final:
             if teks and teks != self.teks_parsial:
@@ -135,7 +146,7 @@ class Sesi:
     async def giliran(self, teks, sumber, asr_ms=None, rekaman=None, t_akhir=None, meta=None):
         t_akhir = t_akhir or time.perf_counter()
         t0 = time.perf_counter()
-        intent, skor, slots = await asyncio.to_thread(self.m["nlu"].prediksi, teks)
+        intent, skor, slots = await _jalan("nlu", self.m["nlu"].prediksi, teks)
         nlu_ms = catatan.ms(t0)
         await self.kirim(type="final", teks=teks, intent=intent, skor=round(skor, 3), slots=slots)
         t1 = time.perf_counter()

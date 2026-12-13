@@ -3,3 +3,5 @@ log/
 .venv/
 __pycache__/
 *.pyc
+*.wav
+*.m4a

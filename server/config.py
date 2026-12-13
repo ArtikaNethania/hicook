@@ -24,6 +24,8 @@ PAKAI_WAKEWORD = os.getenv("HICOOK_WAKEWORD", "1") == "1"
 # whisper di mac M1 jalan di CPU, int8 paling cepat
 WHISPER_DEVICE = os.getenv("HICOOK_WHISPER_DEVICE", "cpu")
 WHISPER_COMPUTE = os.getenv("HICOOK_WHISPER_COMPUTE", "int8")
+WHISPER_THREADS = int(os.getenv("HICOOK_WHISPER_THREADS", "4"))   # M1 punya 4 core performa
+NLU_THREADS = int(os.getenv("HICOOK_NLU_THREADS", "2"))
 
 SR = 16000
 POTONGAN_PARSIAL = float(os.getenv("HICOOK_POTONGAN", "1.0"))  # detik antar transkrip parsial (GPU bisa 0.5)

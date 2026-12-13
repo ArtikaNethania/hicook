@@ -1,6 +1,6 @@
 # pembungkus model: wake word, whisper (ASR), NLU
 # semuanya dimuat sekali waktu server nyala, dipakai bareng semua koneksi
-import json, re
+import json, os, re
 from collections import deque
 
 import numpy as np
@@ -14,7 +14,7 @@ class WakeWord:
     def __init__(self, folder):
         import joblib
         import openwakeword.utils as owu
-        owu.download_models(model_names=["__none__"])  # cuma model embedding & melspectrogram
+        _siapkan_owu()
         cfg = json.loads((folder / "config.json").read_text())
         self.clf = joblib.load(folder / "hicook_mlp.joblib")
         self.ambang = cfg["threshold"]
@@ -41,6 +41,32 @@ class WakeWord:
         st["skor"].clear()
 
 
+def _siapkan_owu():
+    # openWakeWord butuh 2 model kecil (melspectrogram + embedding, versi onnx).
+    # diunduh sendiri pakai batas waktu, soalnya download_models bawaannya bisa nyangkut selamanya
+    import openwakeword
+    import requests
+    for m in openwakeword.FEATURE_MODELS.values():
+        tujuan = m["model_path"].replace(".tflite", ".onnx")
+        if os.path.exists(tujuan) and os.path.getsize(tujuan) > 0:
+            continue
+        url = m["download_url"].replace(".tflite", ".onnx")
+        os.makedirs(os.path.dirname(tujuan), exist_ok=True)
+        for coba in range(3):
+            try:
+                print(f"unduh {os.path.basename(tujuan)} (percobaan {coba + 1})")
+                r = requests.get(url, timeout=30)
+                r.raise_for_status()
+                with open(tujuan + ".part", "wb") as f:
+                    f.write(r.content)
+                os.replace(tujuan + ".part", tujuan)
+                break
+            except Exception as e:
+                print("  gagal:", e)
+        else:
+            raise RuntimeError(f"gagal unduh {url}, cek internet lalu jalankan ulang")
+
+
 class ASR:
     OPS = dict(language="id", task="transcribe", beam_size=1, temperature=0.0,
                condition_on_previous_text=False, without_timestamps=True, vad_filter=False)
@@ -49,7 +75,8 @@ class ASR:
         from faster_whisper import WhisperModel
         from faster_whisper.vad import get_speech_timestamps, VadOptions
         self.m = WhisperModel(str(folder), device=config.WHISPER_DEVICE,
-                              compute_type=config.WHISPER_COMPUTE)
+                              compute_type=config.WHISPER_COMPUTE,
+                              cpu_threads=config.WHISPER_THREADS, num_workers=1)
         self._vad = get_speech_timestamps
         self._vad_ops = VadOptions(threshold=0.5, min_silence_duration_ms=300, speech_pad_ms=100)
         self.kamus = muat_kamus(config.KAMUS_CSV) if config.KAMUS_CSV.exists() else {}
@@ -121,10 +148,14 @@ def muat_semua():
     # balikin dict model yang berhasil dimuat + catatan buat /status
     m, catatan = {}, {}
     if config.PAKAI_NLU and (config.NLU_DIR / "model_intent").exists():
+        import torch
         from dialog_manager import NLU
+        torch.set_num_threads(config.NLU_THREADS)
         m["nlu"] = NLU(config.NLU_DIR, config.NLU_DIR / "dataset_intent_hicook_final.csv",
                        device=_device_nlu())
-        catatan["nlu"] = "IndoBERT"
+        for _ in range(3):                        # pemanasan, biar giliran pertama ga lambat
+            m["nlu"].prediksi("carikan resep nasi goreng")
+        catatan["nlu"] = f"IndoBERT ({m['nlu'].dev})"
     else:
         m["nlu"] = NLURingan()
         catatan["nlu"] = "ringan (aturan kata kunci)"
@@ -145,9 +176,6 @@ def muat_semua():
 
 
 def _device_nlu():
-    import torch
-    if torch.cuda.is_available():
-        return "cuda"
-    if torch.backends.mps.is_available():  # GPU apple di mac M1
-        return "mps"
-    return "cpu"
+    # default CPU: di server, IndoBERT di CPU (2 thread) ~90-110 ms, di MPS malah ~250-360 ms
+    # karena rebutan sama Whisper. ganti lewat HICOOK_NLU_DEVICE=mps / cuda kalau perlu
+    return os.getenv("HICOOK_NLU_DEVICE", "cpu")
