@@ -32,9 +32,13 @@ class WakeGlobal {
   bool Function(Map<String, dynamic> jawaban)? tanganiDulu;
 
   /// dipanggil sekali dari MainShell (setelah login)
-  Future<void> mulai() async {
+  Future<void> mulai({int coba = 0}) async {
     if (_jalan) return;
-    if (!await _hc.pastikanCek()) return; // server mati -> ga usah dengerin
+    if (!await _hc.pastikanCek()) {
+      // server belum kejangkau (misal izin Local Network di iPhone baru di-Allow), coba lagi sebentar lagi
+      if (coba < 12) Future.delayed(const Duration(seconds: 5), () => mulai(coba: coba + 1));
+      return;
+    }
     _jalan = true;
     _dengar ??= _hc.pesan.listen(_terima);
     await _nyalakan();

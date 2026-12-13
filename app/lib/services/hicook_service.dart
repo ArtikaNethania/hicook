@@ -70,7 +70,11 @@ class HiCookService {
       await _ws?.sink.close();
       _ws = null;
     }
-    return _cek ??= cekServer();
+    // yang disimpen cuma hasil "nyambung". kalau gagal, layar berikutnya boleh nyoba lagi
+    // (di iPhone, request pertama sering gagal karena popup izin Local Network baru muncul)
+    final hasil = await (_cek ??= cekServer());
+    if (!hasil) _cek = null;
+    return hasil;
   }
 
   /// dipanggil sekali waktu app mulai / dari layar Pengaturan
