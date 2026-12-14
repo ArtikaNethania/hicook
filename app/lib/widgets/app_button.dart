@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'ikon_bookmark.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 
@@ -14,6 +15,7 @@ class AppButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.icon,
+    this.ikonIsi = false,
     this.iconAtEnd = false,
     this.variant = AppButtonVariant.primary,
     this.large = false,
@@ -23,6 +25,7 @@ class AppButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
+  final bool ikonIsi; // true -> ikon bookmark terisi penuh
   final bool iconAtEnd;
   final AppButtonVariant variant;
   final bool large; // true = tinggi 56, false = tinggi 44
@@ -41,7 +44,11 @@ class AppButton extends StatelessWidget {
       fontWeight: FontWeight.w700,
       color: fg,
     );
-    final iconWidget = icon == null ? null : Icon(icon, size: large ? 20 : 16, color: fg);
+    final iconWidget = icon == null
+        ? null
+        : ikonIsi
+            ? IkonBookmarkIsi(size: large ? 20 : 16, color: fg)
+            : Icon(icon, size: large ? 20 : 16, color: fg);
 
     final children = <Widget>[
       if (iconWidget != null && !iconAtEnd) iconWidget,

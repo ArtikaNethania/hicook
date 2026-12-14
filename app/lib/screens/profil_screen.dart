@@ -6,6 +6,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
 import '../widgets/widgets.dart';
+import '../services/hicook_service.dart';
 import 'bookmark_screen.dart';
 import 'pengaturan_screen.dart';
 
@@ -91,15 +92,14 @@ class ProfilScreen extends StatelessWidget {
   }
 
   Widget _statistik() {
-    Widget kolom(String angka, String label) => Expanded(
-          child: Column(
-            spacing: AppSpacing.xs,
-            children: [
-              Text(angka, style: AppText.h2.copyWith(color: AppColors.primary)),
-              Text(label, style: AppText.caption),
-            ],
-          ),
+    Widget isi(String angka, String label) => Column(
+          spacing: AppSpacing.xs,
+          children: [
+            Text(angka, style: AppText.h2.copyWith(color: AppColors.primary)),
+            Text(label, style: AppText.caption),
+          ],
         );
+    Widget kolom(String angka, String label) => Expanded(child: isi(angka, label));
     return Container(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
       decoration: BoxDecoration(
@@ -111,7 +111,12 @@ class ProfilScreen extends StatelessWidget {
         children: [
           kolom('${profil['kali_masak']}', 'Kali masak'),
           kolom('${profil['resep_dibagi']}', 'Resep dibagi'),
-          kolom('${profil['tersimpan']}', 'Tersimpan'),
+          Expanded(
+            child: ValueListenableBuilder<int?>(
+              valueListenable: HiCookService.i.jumlahTersimpan,
+              builder: (_, n, __) => isi('${n ?? profil['tersimpan']}', 'Tersimpan'),
+            ),
+          ),
         ],
       ),
     );
@@ -160,8 +165,11 @@ class ProfilScreen extends StatelessWidget {
           _baris(LucideIcons.bookOpen, 'Resep saya', '${profil['resep_saya']} resep',
               () => _info(context, 'Daftar resep saya segera hadir.')),
           const Divider(height: 1),
-          _baris(LucideIcons.bookmark, 'Resep tersimpan', '${profil['tersimpan']} resep',
-              onResepTersimpan ?? () => _buka(context, const BookmarkScreen())),
+          ValueListenableBuilder<int?>(
+            valueListenable: HiCookService.i.jumlahTersimpan,
+            builder: (_, n, __) => _baris(LucideIcons.bookmark, 'Resep tersimpan', '${n ?? profil['tersimpan']} resep',
+                onResepTersimpan ?? () => _buka(context, const BookmarkScreen())),
+          ),
           const Divider(height: 1),
           _baris(LucideIcons.history, 'Riwayat memasak', '${profil['riwayat']} masakan',
               () => _info(context, 'Riwayat memasak segera hadir.')),
