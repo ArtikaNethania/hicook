@@ -6,6 +6,7 @@ import '../screens/cooking_mode_screen.dart';
 import '../screens/recipe_detail_screen.dart';
 import '../screens/voice_response_screen.dart';
 import 'hicook_service.dart';
+import 'video_resep.dart';
 
 // "Hi Cook" bisa dipanggil dari layar mana aja (Beranda, Jelajah, Detail, layar jawaban, ...).
 // mic dinyalain mode wake word, jawaban dari server dibuka di layar yang cocok.
@@ -141,6 +142,15 @@ class WakeGlobal {
       n.popUntil((r) => r.isFirst);
       _hc.ucapkan('${d['ucap'] ?? ''}');
       return;
+    }
+    if (tipe == 'putar_video') {
+      // YouTube dibuka, layar jawabannya tetap ditampilin di bawah ini
+      final kueri = '${aksi?['kueri'] ?? ''}';
+      if (kueri.isNotEmpty) {
+        bukaVideoResep(kueri).then((ok) {
+          if (!ok) _info('Video gagal dibuka.');
+        });
+      }
     }
     buka(VoiceResponseScreen(perintah: perintah, jawaban: d, slots: slots), jawaban: true);
   }

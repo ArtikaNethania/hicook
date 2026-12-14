@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/dummy/sample_recipes.dart';
 import '../services/hicook_service.dart';
+import '../services/video_resep.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
@@ -253,8 +254,11 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
       borderRadius: BorderRadius.circular(AppRadius.md),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.md),
-        // TODO: buka video (perintah "putar video" di dialog manager juga ke sini)
-        onTap: () => _info('Video segera hadir.'),
+        // buka pencarian YouTube, sama kayak perintah suara "putar video"
+        onTap: () async {
+          final ok = await bukaVideoResep('resep ${r.judul}');
+          if (!ok && mounted) _info('Video gagal dibuka.');
+        },
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.sm),
           child: Row(
@@ -279,7 +283,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                       style: GoogleFonts.poppins(
                           fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.heading),
                     ),
-                    Text('YouTube · Dapur HiCook · 3:24', style: AppText.caption),
+                    Text('YouTube · cari video resepnya', style: AppText.caption),
                   ],
                 ),
               ),
