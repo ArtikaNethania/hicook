@@ -6,7 +6,7 @@ from collections import deque
 import numpy as np
 
 import config
-from text_norm import normalize, muat_kamus, terapkan_kamus
+from text_norm import normalize, muat_kamus, terapkan_kamus, koreksi_wake
 
 
 class WakeWord:
@@ -84,7 +84,7 @@ class ASR:
 
     def transkrip(self, x):
         seg, _ = self.m.transcribe(x, **self.OPS)
-        return terapkan_kamus(normalize(" ".join(s.text for s in seg)), self.kamus)
+        return koreksi_wake(terapkan_kamus(normalize(" ".join(s.text for s in seg)), self.kamus))
 
     def suara(self, x):
         # potongan yang ada suaranya (detik), pakai VAD Silero bawaan faster-whisper

@@ -65,13 +65,19 @@ def durasi_dari_langkah(teks):
 SATUAN = {"sdm": "sendok makan", "sdt": "sendok teh", "gr": "gram", "grm": "gram", "kg": "kilogram",
           "ml": "mililiter", "ltr": "liter", "lt": "liter", "btr": "butir", "bh": "buah", "bj": "biji",
           "lbr": "lembar", "btg": "batang", "bks": "bungkus", "ptg": "potong", "mnt": "menit",
-          "dtk": "detik", "cm": "sentimeter", "sct": "sachet", "sch": "sachet", "pcs": "buah",
+          "dtk": "detik", "cm": "sentimeter", "mm": "milimeter", "sct": "sachet", "sch": "sachet", "pcs": "buah",
           "bsr": "besar", "kcl": "kecil", "cup": "cangkir", "gls": "gelas"}
 SINGKAT = {"yg": "yang", "dgn": "dengan", "dg": "dengan", "sdh": "sudah", "udh": "sudah", "tdk": "tidak",
            "gak": "tidak", "ga": "tidak", "utk": "untuk", "tuk": "untuk", "krn": "karena", "jd": "jadi",
            "kurleb": "kurang lebih", "kl": "kalau", "klo": "kalau", "kalo": "kalau", "bs": "bisa",
            "sblm": "sebelum", "stlh": "setelah", "sm": "sama", "dr": "dari", "tp": "tapi", "aja": "saja",
-           "dlm": "dalam", "lg": "lagi", "bgt": "banget", "sy": "saya"}
+           "dlm": "dalam", "lg": "lagi", "bgt": "banget", "sy": "saya",
+           "jk": "jika", "smp": "sampai", "spy": "supaya", "trs": "terus", "brp": "berapa", "kpd": "kepada", "lbh": "lebih", "dll": "dan lain lain", "dsb": "dan sebagainya", "tsb": "tersebut",
+           "spt": "seperti", "sbg": "sebagai", "dpt": "dapat", "hrs": "harus", "bhn": "bahan", "pd": "pada",
+           "bbrp": "beberapa", "sktr": "sekitar", "kmd": "kemudian", "mjd": "menjadi", "jml": "jumlah",
+           "ckp": "cukup", "sdkt": "sedikit", "scukupnya": "secukupnya", "sckpnya": "secukupnya",
+           "sckpnya": "secukupnya", "tmbh": "tambah", "mtg": "matang", "wkt": "waktu", "bwg": "bawang",
+           "org": "orang", "dgnya": "dengannya", "tmbhkan": "tambahkan"}
 PECAHAN = {"1/2": "setengah", "1/4": "seperempat", "3/4": "tiga perempat", "1/3": "sepertiga",
            "2/3": "dua pertiga", "½": "setengah", "¼": "seperempat", "¾": "tiga perempat"}
 
@@ -85,7 +91,7 @@ def bersih(t):
 
 
 def teks_tts(t):
-    t = bersih(t).lower().replace("&", " dan ")
+    t = bersih(t).lower().replace("&", " dan ").replace("+", " tambah ")
     t = re.sub(r"\b([a-z]{2,})2(nya|ku|mu|an)?\b", r"\1-\1\2", t)
     t = re.sub(r"(\d)\s*°\s*c\b", r"\1 derajat celsius", t)
     t = t.replace("°", " derajat ").replace("±", " kurang lebih ").replace("×", " kali ")
@@ -97,6 +103,8 @@ def teks_tts(t):
         t = re.sub(r"(\d+)\s+" + re.escape(k), r"\1 " + v, t)
         t = t.replace(k, " " + v + " ")
     t = re.sub(r"(\d+)/(\d+)", r"\1 per \2", t)
+    t = re.sub(r"(?<=[a-z])\s*/\s*(?!atau\b)(?=[a-z])", " atau ", t)  # kambing/sapi -> kambing atau sapi (pecahan 1/2 sudah diurus di atas)
+    t = re.sub(r"(\d)\s*(cm|mm)?\s*x\s*(?=\d)", lambda m: m.group(1) + " " + (m.group(2) or "") + " kali ", t)  # 2cmx2cm / 10 x 10 cm
     t = re.sub(r"(\d+)([a-z]+)", r"\1 \2", t)
     t = re.sub(r"\d+", lambda m: " " + angka_ke_kata(int(m.group())) + " ", t)
     t = re.sub(r"[^a-z\s.,?!-]", " ", t).replace("-", " ")
@@ -180,6 +188,16 @@ class PencariResep:
         q = self.bersihkan(makanan)
         return self.persis(q) or self.toleran(q)
 
+    def cari_judul(self, makanan, n=3):
+        # semua resep yang judulnya memuat nama masakan, paling disukai dulu. kalau ga ada yang persis, coba pencarian toleran
+        q = self.bersihkan(makanan)
+        if not q: return []
+        c = self.r[self.r.judul_norm.str.contains(rf"\b{re.escape(q)}\b", regex=True)]
+        if not c.empty:
+            return list(c.sort_values("loves", ascending=False).id.head(n))
+        rid = self.toleran(q)
+        return [rid] if rid else []
+
     def cari_bahan(self, bahan, n=3):
         q = self.bersihkan(bahan)
         if not q: return []
@@ -189,7 +207,7 @@ class PencariResep:
 
 
 # dialog manager
-URUTAN = {"pertama": 0, "satu": 0, "kedua": 1, "dua": 1, "ketiga": 2, "tiga": 2}
+URUTAN = {"pertama": 0, "kesatu": 0, "satu": 0, "kedua": 1, "dua": 1, "ketiga": 2, "tiga": 2}
 
 
 class DialogManager:
@@ -264,6 +282,10 @@ class DialogManager:
             if rid:
                 self._pilih_resep(rid)
                 return self._info_resep()
+            if intent in ("lainnya", "cari_resep"):
+                # bukan urutan -> daftarnya ga diulang, cukup diminta sebut urutannya lagi
+                self.menunggu = "pilihan"
+                return self._jawab("Sebut urutannya ya, misalnya yang pertama, kedua, atau ketiga.")
         if tunggu == "makanan" and not (s.get("makanan") or s.get("bahan")):
             # kalimat pendek dianggap nama masakan, tapi cuma kalau resepnya ketemu
             if intent == "cari_resep" or (intent == "lainnya" and len(teks_n.split()) <= 4 and self.pencari.cari(teks)):
@@ -298,22 +320,28 @@ class DialogManager:
                            {"tipe": "tampil_resep", "id": self.aktif})
 
     # handler per intent
+    def _tawarkan(self, ids):
+        # beberapa resep -> sebut semuanya dan tanya mau yang mana. cuma satu -> langsung dibuka
+        if len(ids) == 1:
+            self._pilih_resep(ids[0])
+            return self._info_resep()
+        self.pilihan, self.menunggu = list(ids), "pilihan"
+        # daftarnya tampil di layar (kartu resep), jadi cukup ditanya mau yang mana, ga perlu disebut satu-satu
+        return self._jawab("Berikut menu yang tersedia. Kamu mau yang mana? "
+                           "Sebut urutannya ya, misalnya yang pertama, kedua, atau ketiga.",
+                           {"tipe": "tampil_pilihan", "id": list(ids)})
+
     def _cari_resep(self, s, t):
         if s.get("makanan"):
-            rid = self.pencari.cari(s["makanan"])
-            if rid is None:
+            ids = self.pencari.cari_judul(s["makanan"])
+            if not ids:
                 return self._jawab(f"Maaf, resep {s['makanan']} nggak ketemu. Coba sebut masakan lain ya.")
-            self._pilih_resep(rid)
-            return self._info_resep()
+            return self._tawarkan(ids)
         if s.get("bahan"):
             ids = self.pencari.cari_bahan(s["bahan"])
             if not ids:
                 return self._jawab(f"Maaf, aku nggak menemukan resep yang pakai {s['bahan']}.")
-            self.pilihan, self.menunggu = ids, "pilihan"
-            nama = [self.resep.loc[i].judul for i in ids]
-            daftar = ", ".join(nama[:-1]) + (" atau " if len(nama) > 1 else "") + nama[-1]
-            return self._jawab(f"Ada beberapa resep pakai {s['bahan']}: {daftar}. Mau yang mana?",
-                               {"tipe": "tampil_pilihan", "id": ids})
+            return self._tawarkan(ids)
         self.menunggu = "makanan"
         return self._jawab("Mau cari resep apa?")
 

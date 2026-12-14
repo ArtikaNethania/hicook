@@ -178,7 +178,7 @@ class Sesi:
                     # dari mulai ngomong (menurut VAD) sampai parsial pertama kekirim
                     self.parsial_pertama_ms = round((durasi - mulai) * 1000 + asr_ms)
                     self._panaskan_nlu(teks)
-                await self.kirim(type="parsial", teks=teks)
+                await self.kirim(type="parsial", teks=teks.replace("hi cook", "HiCook"))  # tulisan di layar aja, NLU tetap pakai teks asli
             return
         rekaman = self.buf.copy()
         meta = dict(wake_ms=self.wake_ms, parsial_pertama_ms=self.parsial_pertama_ms)
@@ -193,7 +193,7 @@ class Sesi:
         t0 = time.perf_counter()
         intent, skor, slots = await _jalan("nlu", self.m["nlu"].prediksi, teks)
         nlu_ms = catatan.ms(t0)
-        await self.kirim(type="final", teks=teks, intent=intent, skor=round(skor, 3), slots=slots)
+        await self.kirim(type="final", teks=teks.replace("hi cook", "HiCook"), intent=intent, skor=round(skor, 3), slots=slots)
         t1 = time.perf_counter()
         j = self.dm.proses(intent, slots, teks, skor)
         dm_ms = catatan.ms(t1)

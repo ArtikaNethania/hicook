@@ -77,6 +77,14 @@ def terapkan_kamus(teks, kamus):
     return " ".join(t.split())
 
 
+_WAKE = re.compile(r"\b(?:hai|hi|hay|hei|hey|ai|ay|hae)\s*(?:kuk|kook|kuck|kuc|cuk|cook|kook|cuck|kuuk|kuke)\b")
+
+
+def koreksi_wake(teks):
+    """Whisper sering menulis "Hi Cook" sebagai "hai kuk" / "hi kook". Disatukan jadi "hi cook"."""
+    return _WAKE.sub("hi cook", teks)
+
+
 if __name__ == "__main__":
     for s in ["Pasang timer 5 menit.", "Tambahkan garam 2 sdt, gula 1 sdm!",
               "Cari resep Gado-gado", "Ubah jadi 4 porsi", "Tambah 45 detik",
