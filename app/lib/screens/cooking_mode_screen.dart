@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/dummy/sample_recipes.dart';
 import '../services/hicook_service.dart';
 import '../services/suara.dart';
+import '../services/video_resep.dart';
 import '../services/wake_global.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -114,6 +115,8 @@ class _CookingModeScreenState extends State<CookingModeScreen> {
       case 'stop_bicara':
         Suara.stop();
         return;
+      case 'putar_video':
+        bukaVideoResep('${aksi!['kueri'] ?? 'resep ${r.judul}'}');
       case 'buka_beranda':
         Navigator.of(context).popUntil((route) => route.isFirst);
         return;
