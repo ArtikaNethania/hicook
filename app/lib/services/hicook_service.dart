@@ -139,6 +139,68 @@ class HiCookService {
     await (simpan ? http.post(uri) : http.delete(uri)).timeout(const Duration(seconds: 8));
   }
 
+  // resep contoh (tanpa id server) atau saat server mati disimpan di memori app, kuncinya judul
+  final favoritLokal = <String, Resep>{};
+
+  /// jumlah resep tersimpan (server + lokal), dipakai layar Profil. null = belum dihitung
+  final jumlahTersimpan = ValueNotifier<int?>(null);
+
+  /// simpan / hapus dari bookmark. resep server -> server, selain itu -> memori app
+  Future<void> simpanResep(Resep r, bool simpan) async {
+    if (r.id != null && online) {
+      try {
+        await simpanFavorit(r.id!, simpan);
+      } finally {
+        await segarkanJumlah();
+      }
+      return;
+    }
+    simpan ? favoritLokal[r.judul] = r : favoritLokal.remove(r.judul);
+    await segarkanJumlah();
+  }
+
+  Future<void> segarkanJumlah() async {
+    var n = favoritLokal.length;
+    if (online) {
+      try {
+        n += (await _get('/favorit') as List).length;
+      } catch (_) {}
+    }
+    jumlahTersimpan.value = n;
+  }
+
+  /// resep ini sudah ada di bookmark? (server untuk resep server, memori app untuk sisanya)
+  Future<bool> sudahTersimpan(Resep r) async {
+    if (favoritLokal.containsKey(r.judul)) return true;
+    if (r.id != null && online) {
+      try {
+        final d = await _get('/favorit') as List;
+        return d.any((x) => (x as Map)['id'] == r.id);
+      } catch (_) {}
+    }
+    return false;
+  }
+
+  /// isi layar "Resep tersimpan": bookmark server + resep lokal yang disimpan
+  Future<List<Map<String, dynamic>>> daftarSemuaFavorit() async {
+    final server = online ? await daftarFavorit() : <Map<String, dynamic>>[];
+    return [
+      for (final r in favoritLokal.values)
+        {
+          'id': 'lokal:${r.judul}',
+          'judul': r.judul,
+          'foto': r.foto,
+          'waktu': r.menit != null ? '${r.menit} menit' : '${r.nBahan} bahan · ${r.nLangkah} langkah',
+          'porsi': r.porsi,
+          'rating': r.rating,
+          'loves': r.loves,
+          'tingkat': r.tingkat ?? '',
+          'favorit': true,
+        },
+      ...server,
+    ];
+  }
+
   // ---------- WebSocket ----------
   Future<void> sambung({String peserta = ''}) async {
     if (_ws != null) return;

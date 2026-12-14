@@ -191,7 +191,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                   const SizedBox(
                       width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
                 else
-                  Text('${hasil.length} resep', style: AppText.link),
+                  Text('${hasil.length}${hasil.length >= 60 ? '+' : ''} resep', style: AppText.link),
               ],
             ),
             const SizedBox(height: AppSpacing.md),

@@ -5,6 +5,7 @@ import '../data/dummy/dummy_favorit.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text.dart';
+import '../widgets/ikon_bookmark.dart';
 import '../widgets/widgets.dart';
 
 typedef MuatFavorit = Future<List<Map<String, dynamic>>> Function();
@@ -268,7 +269,7 @@ class _BarisResep extends StatelessWidget {
               IconButton(
                 tooltip: 'Hapus dari bookmark',
                 onPressed: onHapus,
-                icon: const Icon(LucideIcons.bookmark, size: 22, color: AppColors.primary),
+                icon: const IkonBookmarkIsi(size: 22, color: AppColors.primary),
               ),
             ],
           ),

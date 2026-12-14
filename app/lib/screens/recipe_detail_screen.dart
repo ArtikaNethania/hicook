@@ -31,7 +31,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _disimpan = widget.resep.favorit;
+    _disimpan = widget.resep.favorit || HiCookService.i.favoritLokal.containsKey(widget.resep.judul);
     // kartu dari server cuma ringkasan, bahan & langkahnya diambil di sini
     if (r.id != null && r.bahan.isEmpty) {
       _memuat = true;
@@ -57,12 +57,10 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   Future<void> _tukarSimpan() async {
     setState(() => _disimpan = !_disimpan);
     _info(_disimpan ? 'Resep disimpan.' : 'Resep dihapus dari simpanan.');
-    if (r.id != null && HiCookService.i.online) {
-      try {
-        await HiCookService.i.simpanFavorit(r.id!, _disimpan);
-      } catch (_) {
-        if (mounted) _info('Bookmark gagal kesimpan di server.');
-      }
+    try {
+      await HiCookService.i.simpanResep(r, _disimpan);
+    } catch (_) {
+      if (mounted) _info('Bookmark gagal kesimpan di server.');
     }
   }
 
@@ -100,7 +98,8 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                   const SizedBox(width: AppSpacing.md),
                   Expanded(child: Text('Detail resep', style: AppText.h2)),
                   AppIconButton(
-                    icon: _disimpan ? LucideIcons.bookmarkCheck : LucideIcons.bookmark,
+                    icon: LucideIcons.bookmark,
+                    isi: _disimpan,
                     color: _disimpan ? AppColors.primary : null,
                     onPressed: _tukarSimpan,
                   ),

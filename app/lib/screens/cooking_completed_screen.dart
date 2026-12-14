@@ -26,13 +26,17 @@ class _CookingCompletedScreenState extends State<CookingCompletedScreen> {
   Resep get r => widget.resep;
 
   final _hc = HiCookService.i;
+  bool _tersimpan = false;
 
   @override
   void initState() {
     super.initState();
     WakeGlobal.i.tanganiDulu = _tangani;
+    _hc.sudahTersimpan(r).then((v) {
+      if (mounted && v) setState(() => _tersimpan = true);
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ucapan = 'Yeay, kamu berhasil! ${r.judul} siap disajikan.';
+      final ucapan = 'Hore, kamu berhasil! ${r.judul} siap disajikan.';
       if (_hc.online) {
         // abis nanya, mic langsung dengerin jawabannya (ga perlu "Hi Cook")
         WakeGlobal.i.ucapLaluDengar('$ucapan Mau dibagikan ke komunitas, atau disimpan untuk nanti?');
@@ -76,9 +80,12 @@ class _CookingCompletedScreenState extends State<CookingCompletedScreen> {
 
   void _simpan({bool sudahDiServer = false}) {
     // resep dari server ikut masuk bookmark server (resep pilihan berfoto belum punya id)
-    if (!sudahDiServer && r.id != null && _hc.online) {
-      _hc.simpanFavorit(r.id!, true).catchError((_) {});
+    if (!sudahDiServer) {
+      _hc.simpanResep(r, true).catchError((_) {});
+    } else {
+      _hc.segarkanJumlah();
     }
+    if (mounted) _tersimpan = true;
     _info('${r.judul} disimpan ke resep tersimpan.');
     _keBeranda();
   }
@@ -113,7 +120,7 @@ class _CookingCompletedScreenState extends State<CookingCompletedScreen> {
                 children: [
                   _maskot(),
                   const SizedBox(height: AppSpacing.lg),
-                  Text('Yeay, kamu berhasil!',
+                  Text('Hore, kamu berhasil!',
                       textAlign: TextAlign.center, style: AppText.h1.copyWith(fontSize: 28)),
                   const SizedBox(height: AppSpacing.sm),
                   Text(
@@ -148,12 +155,13 @@ class _CookingCompletedScreenState extends State<CookingCompletedScreen> {
                     onPressed: _bagikan,
                   ),
                   AppButton(
-                    label: 'Simpan untuk nanti',
+                    label: _tersimpan ? 'Resep sudah tersimpan' : 'Simpan untuk nanti',
                     icon: LucideIcons.bookmark,
+                    ikonIsi: _tersimpan,
                     variant: AppButtonVariant.outline,
                     large: true,
                     expand: true,
-                    onPressed: _simpan,
+                    onPressed: _tersimpan ? () => _info('Resep ini sudah ada di resep tersimpan.') : _simpan,
                   ),
                 ],
               ),

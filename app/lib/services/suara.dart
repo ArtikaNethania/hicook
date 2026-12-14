@@ -13,6 +13,7 @@ class Suara {
   static double _faktor = 1.0; // bisa diubah lewat perintah "bacakan lebih cepat/pelan"
   static int _nomor = 0; // nambah tiap ada kalimat baru yang dibacain
   static int _dihentikan = 0; // nomor kalimat terakhir yang di-stop
+  static DateTime _terakhirStop = DateTime.fromMillisecondsSinceEpoch(0);
   static int _aktif = 0; // berapa bicara() yang masih jalan
   static DateTime _terakhirMulai = DateTime.fromMillisecondsSinceEpoch(0); // kapan kalimat terakhir mulai dibacain
 
@@ -96,6 +97,16 @@ class Suara {
       if (nomorIni != _nomor) return;
     }
 
+    // Chrome suka nelan speak() yang datang < 0,3 detik setelah cancel (misal abis ketuk tombol, atau layar baru
+    // langsung ngomong setelah layar lama di-stop) -> kalimat pertamanya hilang. jadi ditunggu dulu
+    if (kIsWeb) {
+      final sejak = DateTime.now().difference(_terakhirStop);
+      if (sejak < const Duration(milliseconds: 300)) {
+        await Future<void>.delayed(const Duration(milliseconds: 300) - sejak);
+        if (nomorIni != _nomor) return;
+      }
+    }
+
     // dibacain per kalimat: suara Google di Chrome suka berhenti sendiri kalau teksnya kepanjangan
     _aktif++;
     try {
@@ -141,6 +152,7 @@ class Suara {
 
   static Future<void> stop() {
     _dihentikan = _nomor; // potongan kalimat berikutnya ga usah dibacain
+    _terakhirStop = DateTime.now();
     return _tts.stop();
   }
 
